@@ -183,6 +183,25 @@ model LockdownRole {
   @@unique([guildId, roleId])
 }
 
+model PermissionLockSnapshot {
+  kind      String
+  guildId   String
+  channelId String
+  roleId    String
+  allow     BigInt
+  deny      BigInt
+
+  @@id([kind, guildId, channelId, roleId])
+}
+
+model JailedMember {
+  guildId String
+  userId  String
+  roleId  String
+
+  @@id([guildId, userId])
+}
+
 model ForcedNickname {
   id          String   @id @default(cuid())
   guildId     String

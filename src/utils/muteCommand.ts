@@ -1,6 +1,7 @@
 import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 import Command from "@/classes/Command";
 import prisma from "@/libs/Prisma";
+import { withModerationLock } from "@/utils/moderationLocks";
 import { msToHuman, parseDuration } from "@/utils/duration";
 import {
   canModerate,
@@ -88,26 +89,32 @@ export function muteCommand(kind: "imute" | "rmute") {
             true,
           ),
         );
-      await member.roles.add(role, `${interaction.user.tag}: ${reason}`);
       const expiresAt = durationMs ? new Date(Date.now() + durationMs) : null;
-      if (expiresAt)
-        await prisma.temporaryAction.upsert({
-          where: {
-            guildId_userId_type: {
-              guildId: interaction.guild.id,
+      await withModerationLock(interaction.guild.id, id, kind, async () => {
+        await member.roles.add(role, `${interaction.user.tag}: ${reason}`);
+        if (expiresAt)
+          await prisma.temporaryAction.upsert({
+            where: {
+              guildId_userId_type: {
+                guildId: interaction.guild!.id,
+                userId: id,
+                type: kind,
+              },
+            },
+            create: {
+              guildId: interaction.guild!.id,
               userId: id,
               type: kind,
+              roleId,
+              expiresAt,
             },
-          },
-          create: {
-            guildId: interaction.guild.id,
-            userId: id,
-            type: kind,
-            roleId,
-            expiresAt,
-          },
-          update: { roleId, expiresAt },
-        });
+            update: { roleId, expiresAt },
+          });
+        else
+          await prisma.temporaryAction.deleteMany({
+            where: { guildId: interaction.guild!.id, userId: id, type: kind },
+          });
+      });
       const record = await createCase({
         guildId: interaction.guild.id,
         type: kind,

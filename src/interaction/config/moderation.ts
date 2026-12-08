@@ -29,50 +29,43 @@ export async function ensureJailPermissions(
   channel: TextChannel,
   botMember: GuildMember,
 ) {
-  await channel.permissionOverwrites
-    .edit(
-      guild.roles.everyone,
-      { ViewChannel: false },
-      { reason: "Jail channel setup: isolate from @everyone" },
-    )
-    .catch(() => null);
-  await channel.permissionOverwrites
-    .edit(
-      role,
-      {
-        ViewChannel: true,
-        SendMessages: true,
-        ReadMessageHistory: true,
-      },
-      { reason: "Jail channel setup: allow jailed role" },
-    )
-    .catch(() => null);
-  await channel.permissionOverwrites
-    .edit(
-      botMember,
-      {
-        ViewChannel: true,
-        SendMessages: true,
-        ReadMessageHistory: true,
-        ManageChannels: true,
-      },
-      { reason: "Jail channel setup: allow bot" },
-    )
-    .catch(() => null);
+  await channel.permissionOverwrites.edit(
+    guild.roles.everyone,
+    { ViewChannel: false },
+    { reason: "Jail channel setup: isolate from @everyone" },
+  );
+  await channel.permissionOverwrites.edit(
+    role,
+    {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true,
+    },
+    { reason: "Jail channel setup: allow jailed role" },
+  );
+  await channel.permissionOverwrites.edit(
+    botMember,
+    {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true,
+      ManageChannels: true,
+    },
+    { reason: "Jail channel setup: allow bot" },
+  );
 
-  for (const guildChannel of guild.channels.cache.values()) {
+  for (const guildChannel of (await guild.channels.fetch()).values()) {
     if (
+      !guildChannel ||
       guildChannel.id === channel.id ||
       !("permissionOverwrites" in guildChannel)
     )
       continue;
-    await guildChannel.permissionOverwrites
-      .edit(
-        role,
-        { ViewChannel: false, SendMessages: false },
-        { reason: "Jail isolation" },
-      )
-      .catch(() => null);
+    await guildChannel.permissionOverwrites.edit(
+      role,
+      { ViewChannel: false, SendMessages: false },
+      { reason: "Jail isolation" },
+    );
   }
 }
 
@@ -97,9 +90,9 @@ async function muteRole(
     kind === "imute"
       ? { AttachFiles: false, EmbedLinks: false }
       : { AddReactions: false };
-  for (const channel of guild.channels.cache.values())
-    if ("permissionOverwrites" in channel)
-      await channel.permissionOverwrites.edit(role, deny).catch(() => null);
+  for (const channel of (await guild.channels.fetch()).values())
+    if (channel && "permissionOverwrites" in channel)
+      await channel.permissionOverwrites.edit(role, deny);
   await prisma.moderationConfig.upsert({
     where: { guildId: guild.id },
     create: {
@@ -205,6 +198,17 @@ export const jailConfig = new SubcommandGroup({
         await interaction.defer(true);
 
         if (!interaction.guild || !(await requireAdmin(interaction))) return;
+        if (
+          await prisma.jailedMember.count({
+            where: { guildId: interaction.guild.id },
+          })
+        )
+          return await interaction.reply(
+            response(
+              "Unjail current members before changing the jail setup.",
+              true,
+            ),
+          );
         const chosenRoleId = interaction.getOptionValue(
           "role",
           ApplicationCommandOptionType.Role,
@@ -294,6 +298,17 @@ export const jailConfig = new SubcommandGroup({
         await interaction.defer(true);
 
         if (!interaction.guildId || !(await requireAdmin(interaction))) return;
+        if (
+          await prisma.jailedMember.count({
+            where: { guildId: interaction.guildId },
+          })
+        )
+          return await interaction.reply(
+            response(
+              "Unjail current members before changing the jail role.",
+              true,
+            ),
+          );
         const id = interaction.getOptionValue(
           "role",
           ApplicationCommandOptionType.Role,
@@ -323,6 +338,17 @@ export const jailConfig = new SubcommandGroup({
         await interaction.defer(true);
 
         if (!interaction.guildId || !(await requireAdmin(interaction))) return;
+        if (
+          await prisma.jailedMember.count({
+            where: { guildId: interaction.guildId },
+          })
+        )
+          return await interaction.reply(
+            response(
+              "Unjail current members before changing the jail channel.",
+              true,
+            ),
+          );
         const id = interaction.getOptionValue(
           "channel",
           ApplicationCommandOptionType.Channel,

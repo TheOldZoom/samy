@@ -148,7 +148,10 @@ export function translate(text: string, fromInput: string, toInput: string) {
         (from === "Autodetect" ? "auto" : from),
       to,
     };
-  })();
+  })().catch((error) => {
+    cache.delete(key);
+    throw error;
+  });
 
   cache.set(key, { expiresAt: Date.now() + 30 * 60 * 1000, value });
   if (cache.size > 100) cache.delete(cache.keys().next().value!);

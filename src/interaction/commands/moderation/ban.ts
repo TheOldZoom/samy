@@ -1,6 +1,7 @@
 import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 import Command from "@/classes/Command";
 import prisma from "@/libs/Prisma";
+import { withModerationLock } from "@/utils/moderationLocks";
 import { msToHuman, parseDuration } from "@/utils/duration";
 import {
   canModerate,
@@ -71,6 +72,23 @@ export default new Command({
       );
     const expiresAt =
       durationMs === null ? null : new Date(Date.now() + durationMs);
+    await withModerationLock(interaction.guild.id, id, "ban", async () => {
+      await interaction.guild!.members.ban(id, {
+        reason: `${interaction.user.tag}: ${reason}`,
+      });
+      if (expiresAt)
+        await prisma.temporaryBan.upsert({
+          where: {
+            guildId_userId: { guildId: interaction.guild!.id, userId: id },
+          },
+          create: { guildId: interaction.guild!.id, userId: id, expiresAt },
+          update: { expiresAt },
+        });
+      else
+        await prisma.temporaryBan.deleteMany({
+          where: { guildId: interaction.guild!.id, userId: id },
+        });
+    });
     const record = await createCase({
       guildId: interaction.guild.id,
       type: expiresAt ? "tempban" : "ban",
@@ -88,17 +106,6 @@ export default new Command({
       record.number,
       durationMs ? msToHuman(durationMs) : undefined,
     );
-    await interaction.guild.members.ban(id, {
-      reason: `${interaction.user.tag}: ${reason}`,
-    });
-    if (expiresAt)
-      await prisma.temporaryBan.upsert({
-        where: {
-          guildId_userId: { guildId: interaction.guild.id, userId: id },
-        },
-        create: { guildId: interaction.guild.id, userId: id, expiresAt },
-        update: { expiresAt },
-      });
     await interaction.reply(
       response(
         `Banned **${user.tag}**${durationMs ? ` for **${msToHuman(durationMs)}**` : ""} · Case **#${record.number}**\nReason: ${reason}`,

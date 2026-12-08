@@ -7,10 +7,16 @@ import {
   type GuildBasedChannel,
 } from "discord.js";
 import Command, { Subcommand } from "@/classes/Command";
+import type Client from "@/classes/Client";
 import type { Interaction } from "@/classes/Interaction";
 import prisma from "@/libs/Prisma";
 import { icons } from "@/utils/icons";
 import { DEFAULT_REASON, response } from "@/utils/moderation";
+import {
+  applyLock,
+  hasSendAllowBypass,
+  restoreLock,
+} from "@/utils/permissionLocks";
 import { Container, Text, v2 } from "@/utils/ui/components";
 
 async function resolveTargets(guild: Guild, channelIds: string[]) {
@@ -56,6 +62,7 @@ function announce(
 }
 
 async function runLockdown(
+  client: Client,
   interaction: Interaction<ChatInputCommandInteraction>,
   forceState?: boolean,
 ) {
@@ -79,7 +86,17 @@ async function runLockdown(
   const roles = await prisma.lockdownRole.findMany({
     where: { guildId: guild.id },
   });
-  if (!channels.length)
+  const snapshots = await prisma.permissionLockSnapshot.findMany({
+    where: { guildId: guild.id, kind: "lockdown" },
+  });
+  if (stored?.active && !snapshots.length)
+    return await interaction.reply(
+      response(
+        "This lockdown was created before permission snapshots were available. I cannot safely restore its original channel permissions. Review those overwrites manually.",
+        true,
+      ),
+    );
+  if (!channels.length && (lock || !snapshots.length))
     return await interaction.reply(
       response(
         "Add at least one lockdown channel or category with /config lockdown channel-add.",
@@ -87,10 +104,10 @@ async function runLockdown(
       ),
     );
 
-  const targets = await resolveTargets(
-    guild,
-    channels.map((row) => row.channelId),
-  );
+  const targets = await resolveTargets(guild, [
+    ...channels.map((row) => row.channelId),
+    ...(!lock ? snapshots.map((row) => row.channelId) : []),
+  ]);
   if (!targets.size)
     return await interaction.reply(
       response("None of the configured lockdown channels exist anymore.", true),
@@ -103,69 +120,86 @@ async function runLockdown(
   let updated = 0;
   let failed = 0;
   let noticesMissed = 0;
+  let bypassed = 0;
 
   for (const channel of targets.values()) {
     if (!("permissionOverwrites" in channel)) continue;
 
-    const denied = roleIds.map(
-      (id) =>
-        channel.permissionOverwrites.cache
-          .get(id)
-          ?.deny.has(PermissionFlagsBits.SendMessages) ?? false,
-    );
-    const changing = lock ? !denied.every(Boolean) : denied.some(Boolean);
+    const targetRoles = lock
+      ? roleIds
+      : [
+          ...new Set(
+            snapshots
+              .filter((row) => row.channelId === channel.id)
+              .map((row) => row.roleId),
+          ),
+        ];
     const postable =
       channel.type === ChannelType.GuildText ||
       channel.type === ChannelType.GuildAnnouncement;
 
-    if (lock && changing && postable)
-      if (!(await announce(channel, true, reasonInput))) noticesMissed++;
-
-    const results = await Promise.all(
-      roleIds.map((id) =>
-        channel.permissionOverwrites
-          .edit(
-            id,
-            {
-              SendMessages: lock ? false : null,
-              AddReactions: lock ? false : null,
-              CreatePublicThreads: lock ? false : null,
-              CreatePrivateThreads: lock ? false : null,
-            },
-            { reason: `${interaction.user.tag}: ${reason}` },
-          )
-          .then(() => true)
-          .catch(() => false),
-      ),
-    );
-
-    if (!results.every(Boolean)) {
-      failed++;
-      continue;
+    let changed = false;
+    let channelFailed = false;
+    for (const id of targetRoles) {
+      const denied =
+        channel.permissionOverwrites.cache
+          .get(id)
+          ?.deny.has(PermissionFlagsBits.SendMessages) ?? false;
+      if (lock && denied) continue;
+      try {
+        const didChange = lock
+          ? await applyLock(
+              "lockdown",
+              channel,
+              id,
+              `${interaction.user.tag}: ${reason}`,
+            )
+          : await restoreLock(
+              "lockdown",
+              channel,
+              id,
+              `${interaction.user.tag}: ${reason}`,
+            );
+        changed ||= didChange;
+      } catch (error) {
+        channelFailed = true;
+        client.logger.warn(
+          { err: error, guildId: guild.id, channelId: channel.id, roleId: id },
+          "Lockdown permission edit failed",
+        );
+      }
     }
-
-    updated++;
-
-    if (!lock && changing && postable)
-      if (!(await announce(channel, false, reasonInput))) noticesMissed++;
+    if (channelFailed) failed++;
+    if (changed) {
+      updated++;
+      if (lock && hasSendAllowBypass(channel, targetRoles)) bypassed++;
+      if (postable && !(await announce(channel, lock, reasonInput)))
+        noticesMissed++;
+    }
   }
 
+  const remaining = await prisma.permissionLockSnapshot.count({
+    where: { guildId: guild.id, kind: "lockdown" },
+  });
   await prisma.lockdown.upsert({
     where: { guildId: guild.id },
-    create: { guildId: guild.id, active: lock },
-    update: { active: lock },
+    create: { guildId: guild.id, active: remaining > 0 },
+    update: { active: remaining > 0 },
   });
 
   await interaction.reply(
     response(
       [
-        `Server lockdown is now **${lock ? "enabled" : "disabled"}**.`,
+        `Server lockdown ${lock ? "locked" : "restored"} the configured channels.`,
         `${lock ? "Locked" : "Unlocked"} **${updated}** channel${updated === 1 ? "" : "s"}.`,
         failed
           ? `**${failed}** channel${failed === 1 ? "" : "s"} could not be updated. Check my permissions there.`
           : null,
         noticesMissed
           ? `I couldn't post the notice in **${noticesMissed}** channel${noticesMissed === 1 ? "" : "s"}.`
+          : null,
+        bypassed
+          ? `Other role or member-specific allows may still permit sending in **${bypassed}** channel${bypassed === 1 ? "" : "s"}.`
           : null,
         `Reason: ${reason}`,
       ]
@@ -192,19 +226,21 @@ export default new Command({
       name: "toggle",
       description: "Toggle lockdown.",
       options: [reason],
-      execute: async (_client, interaction) => runLockdown(interaction),
+      execute: async (client, interaction) => runLockdown(client, interaction),
     }),
     new Subcommand({
       name: "on",
       description: "Enable lockdown.",
       options: [reason],
-      execute: async (_client, interaction) => runLockdown(interaction, true),
+      execute: async (client, interaction) =>
+        runLockdown(client, interaction, true),
     }),
     new Subcommand({
       name: "off",
       description: "Disable lockdown.",
       options: [reason],
-      execute: async (_client, interaction) => runLockdown(interaction, false),
+      execute: async (client, interaction) =>
+        runLockdown(client, interaction, false),
     }),
   ],
 });

@@ -12,7 +12,6 @@ const MAX_AMOUNT = 500;
 const FETCH_LIMIT = 100;
 const BULK_DELETE_LIMIT = 100;
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
-const URL_PATTERN = /(https?:\/\/[^\s]+)|(www\.[^\s]+)/i;
 
 const amountOption = {
   name: "amount",
@@ -143,23 +142,10 @@ export default new Command({
         await purge(interaction, (message) => message.author.id === userId);
       },
     }),
-    purgeSubcommand("links", "Delete messages containing links.", (message) =>
-      URL_PATTERN.test(message.content),
-    ),
     purgeSubcommand(
       "bots",
       "Delete messages sent by bots.",
       (message) => message.author.bot,
-    ),
-    purgeSubcommand(
-      "attachments",
-      "Delete messages containing attachments.",
-      (message) => message.attachments.size > 0,
-    ),
-    purgeSubcommand(
-      "embeds",
-      "Delete messages containing embeds.",
-      (message) => message.embeds.length > 0,
     ),
   ],
 });

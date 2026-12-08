@@ -74,7 +74,7 @@ export class Subcommand {
   public readonly options?: APIApplicationCommandBasicOption[];
   public readonly cooldown?: number;
   public readonly dailyLimit?: number;
-  public readonly ephemeral: boolean;
+  public readonly ephemeral?: boolean;
   public readonly execute: CommandExecute;
   public readonly autocomplete?: AutocompleteExecute;
 
@@ -84,7 +84,7 @@ export class Subcommand {
     this.options = options.options;
     this.cooldown = options.cooldown ?? DEFAULT_COOLDOWN;
     this.dailyLimit = options.dailyLimit;
-    this.ephemeral = options.ephemeral ?? false;
+    this.ephemeral = options.ephemeral;
     this.execute = options.execute;
     this.autocomplete = options.autocomplete;
   }
@@ -173,7 +173,7 @@ export default class Command {
               name: sub.name,
               description: sub.description,
               type: ApplicationCommandOptionType.Subcommand as const,
-              options: withEphemeral(sub.options, sub.ephemeral),
+              options: withEphemeral(sub.options, sub.ephemeral ?? ephemeral),
             })),
           })) ?? []),
 
@@ -181,7 +181,7 @@ export default class Command {
             name: sub.name,
             description: sub.description,
             type: ApplicationCommandOptionType.Subcommand as const,
-            options: withEphemeral(sub.options, sub.ephemeral),
+            options: withEphemeral(sub.options, sub.ephemeral ?? ephemeral),
           })) ?? []),
         ]
       : withEphemeral(options.options, ephemeral);
@@ -238,7 +238,7 @@ export default class Command {
         options: sub?.options as
           APIApplicationCommandInteractionDataOption[] | undefined,
         cooldown: subcommand?.cooldown ?? this.cooldown,
-        ephemeral: subcommand?.ephemeral ?? false,
+        ephemeral: subcommand?.ephemeral ?? this.ephemeral,
         dailyLimit: subcommand?.dailyLimit ?? this.dailyLimit,
         key: `${this.name}:${first.name}:${sub?.name}`,
       };
@@ -252,7 +252,7 @@ export default class Command {
         options: first.options as
           APIApplicationCommandInteractionDataOption[] | undefined,
         cooldown: subcommand?.cooldown ?? this.cooldown,
-        ephemeral: subcommand?.ephemeral ?? false,
+        ephemeral: subcommand?.ephemeral ?? this.ephemeral,
         dailyLimit: subcommand?.dailyLimit ?? this.dailyLimit,
         key: `${this.name}:${first.name}`,
       };

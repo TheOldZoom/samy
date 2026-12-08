@@ -40,6 +40,7 @@ export async function createCase(data: {
   expiresAt?: Date | null;
 }) {
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${data.guildId}))`;
     const last = await tx.moderationCase.findFirst({
       where: { guildId: data.guildId },
       orderBy: { number: "desc" },

@@ -1,6 +1,11 @@
 import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 import Command from "@/classes/Command";
 import prisma from "@/libs/Prisma";
+import { withModerationLock } from "@/utils/moderationLocks";
+import {
+  applyJailPermissions,
+  restoreJailPermissions,
+} from "@/utils/jailPermissions";
 import { msToHuman, parseDuration } from "@/utils/duration";
 import {
   canModerate,
@@ -66,7 +71,7 @@ export default new Command({
       );
 
     const member = await interaction.guild.members
-      .fetch(userId)
+      .fetch({ user: userId, force: true })
       .catch(() => null);
     const actor = await interaction.guild.members.fetch(interaction.user.id);
     if (
@@ -84,6 +89,13 @@ export default new Command({
           true,
         ),
       );
+    if (member.permissions.has(PermissionFlagsBits.Administrator))
+      return await interaction.reply(
+        response(
+          "Administrators cannot be isolated by channel permissions.",
+          true,
+        ),
+      );
 
     const jailRole = await interaction.guild.roles
       .fetch(config.jailRoleId)
@@ -94,31 +106,68 @@ export default new Command({
       );
 
     const expiresAt = durationMs ? new Date(Date.now() + durationMs) : null;
-    await member.roles.add(jailRole, `${interaction.user.tag}: ${reason}`);
-
-    if (expiresAt) {
-      await prisma.temporaryAction.upsert({
-        where: {
-          guildId_userId_type: {
-            guildId: interaction.guild.id,
+    await withModerationLock(interaction.guild.id, userId, "jail", async () => {
+      const existing = await prisma.jailedMember.findUnique({
+        where: { guildId_userId: { guildId: interaction.guild!.id, userId } },
+      });
+      const hadRole = member.roles.cache.has(jailRole.id);
+      try {
+        await member.roles.add(jailRole, `${interaction.user.tag}: ${reason}`);
+        await prisma.jailedMember.upsert({
+          where: { guildId_userId: { guildId: interaction.guild!.id, userId } },
+          create: {
+            guildId: interaction.guild!.id,
             userId,
-            type: "jail",
+            roleId: jailRole.id,
           },
-        },
-        create: {
-          guildId: interaction.guild.id,
+          update: { roleId: jailRole.id },
+        });
+        await applyJailPermissions(
+          interaction.guild!,
           userId,
-          type: "jail",
-          roleId: jailRole.id,
-          expiresAt,
-        },
-        update: { roleId: jailRole.id, expiresAt },
-      });
-    } else {
-      await prisma.temporaryAction.deleteMany({
-        where: { guildId: interaction.guild.id, userId, type: "jail" },
-      });
-    }
+          config.jailChannelId!,
+        );
+        if (expiresAt) {
+          await prisma.temporaryAction.upsert({
+            where: {
+              guildId_userId_type: {
+                guildId: interaction.guild!.id,
+                userId,
+                type: "jail",
+              },
+            },
+            create: {
+              guildId: interaction.guild!.id,
+              userId,
+              type: "jail",
+              roleId: jailRole.id,
+              expiresAt,
+            },
+            update: { roleId: jailRole.id, expiresAt },
+          });
+        } else {
+          await prisma.temporaryAction.deleteMany({
+            where: { guildId: interaction.guild!.id, userId, type: "jail" },
+          });
+        }
+      } catch (error) {
+        if (!existing) {
+          await restoreJailPermissions(interaction.guild!, userId).catch(
+            () => null,
+          );
+          if (!hadRole)
+            await member.roles
+              .remove(jailRole, "Jail setup failed")
+              .catch(() => null);
+          await prisma.jailedMember
+            .deleteMany({
+              where: { guildId: interaction.guild!.id, userId },
+            })
+            .catch(() => null);
+        }
+        throw error;
+      }
+    });
 
     const record = await createCase({
       guildId: interaction.guild.id,

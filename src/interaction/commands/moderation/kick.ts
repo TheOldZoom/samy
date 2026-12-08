@@ -55,6 +55,7 @@ export default new Command({
           true,
         ),
       );
+    await member.kick(`${interaction.user.tag}: ${reason}`);
     const record = await createCase({
       guildId: interaction.guild.id,
       type: "kick",
@@ -63,7 +64,6 @@ export default new Command({
       reason,
     });
     await notify(member.user, interaction.guild, "kick", reason, record.number);
-    await member.kick(`${interaction.user.tag}: ${reason}`);
     await interaction.reply(
       response(
         `Kicked **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,

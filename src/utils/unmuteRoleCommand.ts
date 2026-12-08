@@ -1,6 +1,7 @@
 import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 import Command from "@/classes/Command";
 import prisma from "@/libs/Prisma";
+import { withModerationLock } from "@/utils/moderationLocks";
 import {
   canModerate,
   createCase,
@@ -69,9 +70,11 @@ export function unmuteRoleCommand(kind: "imute" | "rmute") {
           ),
         );
 
-      await member.roles.remove(roleId, `${interaction.user.tag}: ${reason}`);
-      await prisma.temporaryAction.deleteMany({
-        where: { guildId: interaction.guild.id, userId, type: kind },
+      await withModerationLock(interaction.guild.id, userId, kind, async () => {
+        await member.roles.remove(roleId, `${interaction.user.tag}: ${reason}`);
+        await prisma.temporaryAction.deleteMany({
+          where: { guildId: interaction.guild!.id, userId, type: kind },
+        });
       });
       const record = await createCase({
         guildId: interaction.guild.id,

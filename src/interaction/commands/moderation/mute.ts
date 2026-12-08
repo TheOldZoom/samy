@@ -71,6 +71,7 @@ export default new Command({
           true,
         ),
       );
+    await member.timeout(duration, `${interaction.user.tag}: ${reason}`);
     const record = await createCase({
       guildId: interaction.guild.id,
       type: "mute",
@@ -88,7 +89,6 @@ export default new Command({
       record.number,
       msToHuman(duration),
     );
-    await member.timeout(duration, `${interaction.user.tag}: ${reason}`);
     await interaction.reply(
       response(
         `Muted **${member.user.tag}** for **${msToHuman(duration)}** · Case **#${record.number}**\nReason: ${reason}`,

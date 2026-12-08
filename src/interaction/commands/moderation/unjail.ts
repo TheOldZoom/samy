@@ -1,6 +1,8 @@
 import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 import Command from "@/classes/Command";
 import prisma from "@/libs/Prisma";
+import { withModerationLock } from "@/utils/moderationLocks";
+import { restoreJailPermissions } from "@/utils/jailPermissions";
 import {
   canModerate,
   createCase,
@@ -43,30 +45,38 @@ export default new Command({
     const config = await prisma.moderationConfig.findUnique({
       where: { guildId: interaction.guild.id },
     });
-    if (!config?.jailRoleId)
+    const tracked = await prisma.jailedMember.findUnique({
+      where: { guildId_userId: { guildId: interaction.guild.id, userId } },
+    });
+    const roleId = tracked?.roleId ?? config?.jailRoleId;
+    if (!roleId)
       return await interaction.reply(
         response("The jail role is not configured."),
       );
 
     const member = await interaction.guild.members
-      .fetch(userId)
+      .fetch({ user: userId, force: true })
       .catch(() => null);
     const actor = await interaction.guild.members.fetch(interaction.user.id);
-    if (!member || !member.roles.cache.has(config.jailRoleId))
+    if (!tracked && !member?.roles.cache.has(roleId))
       return await interaction.reply(response("That member is not jailed."));
-    if (!canModerate(actor, member) || !member.manageable)
+    if (member && (!canModerate(actor, member) || !member.manageable))
       return await interaction.reply(
         response(
           "You or the bot cannot unjail that member because of role hierarchy.",
         ),
       );
 
-    await member.roles.remove(
-      config.jailRoleId,
-      `${interaction.user.tag}: ${reason}`,
-    );
-    await prisma.temporaryAction.deleteMany({
-      where: { guildId: interaction.guild.id, userId, type: "jail" },
+    await withModerationLock(interaction.guild.id, userId, "jail", async () => {
+      if (member?.roles.cache.has(roleId))
+        await member.roles.remove(roleId, `${interaction.user.tag}: ${reason}`);
+      await restoreJailPermissions(interaction.guild!, userId);
+      await prisma.temporaryAction.deleteMany({
+        where: { guildId: interaction.guild!.id, userId, type: "jail" },
+      });
+      await prisma.jailedMember.deleteMany({
+        where: { guildId: interaction.guild!.id, userId },
+      });
     });
     const record = await createCase({
       guildId: interaction.guild.id,
@@ -75,16 +85,14 @@ export default new Command({
       moderatorId: interaction.user.id,
       reason,
     });
-    await notify(
-      member.user,
-      interaction.guild,
-      "unjail",
-      reason,
-      record.number,
-    );
+    const user =
+      member?.user ??
+      (await interaction.client.users.fetch(userId).catch(() => null));
+    if (user)
+      await notify(user, interaction.guild, "unjail", reason, record.number);
     await interaction.reply(
       response(
-        `Unjailed **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
+        `Unjailed **${user?.tag ?? userId}** · Case **#${record.number}**\nReason: ${reason}`,
       ),
     );
   },
