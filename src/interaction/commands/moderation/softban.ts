@@ -1,5 +1,6 @@
 import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 import Command from "@/classes/Command";
+import { withModerationLock } from "@/utils/moderationLocks";
 import {
   canModerate,
   createCase,
@@ -83,31 +84,46 @@ export default new Command({
         );
     }
 
-    const record = await createCase({
-      guildId: interaction.guild.id,
-      type: "softban",
-      userId: id,
-      moderatorId: interaction.user.id,
-      reason,
-    });
-
-    await notify(user, interaction.guild, "softban", reason, record.number);
-
+    let unbanned: boolean;
     try {
-      await interaction.guild.members.ban(id, {
-        deleteMessageSeconds: days * 86_400,
-        reason: `${interaction.user.tag}: Softban: ${reason}`,
-      });
+      unbanned = await withModerationLock(
+        interaction.guild.id,
+        id,
+        "ban",
+        async () => {
+          await interaction.guild!.members.ban(id, {
+            deleteMessageSeconds: days * 86_400,
+            reason: `${interaction.user.tag}: Softban: ${reason}`,
+          });
+          return interaction
+            .guild!.members.unban(
+              id,
+              `${interaction.user.tag}: Softban complete`,
+            )
+            .then(() => true)
+            .catch(() => false);
+        },
+      );
     } catch {
       return await interaction.reply(
         response("I could not ban that user.", true),
       );
     }
 
-    const unbanned = await interaction.guild.members
-      .unban(id, `${interaction.user.tag}: Softban complete`)
-      .then(() => true)
-      .catch(() => false);
+    const record = await createCase({
+      guildId: interaction.guild.id,
+      type: unbanned ? "softban" : "ban",
+      userId: id,
+      moderatorId: interaction.user.id,
+      reason,
+    });
+    await notify(
+      user,
+      interaction.guild,
+      unbanned ? "softban" : "ban",
+      reason,
+      record.number,
+    );
 
     if (!unbanned)
       return await interaction.reply(

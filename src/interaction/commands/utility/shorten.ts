@@ -15,7 +15,9 @@ async function shorten(url: string): Promise<string> {
   endpoint.searchParams.set("format", "json");
   endpoint.searchParams.set("url", url);
 
-  const response = await fetch(endpoint);
+  const response = await fetch(endpoint, {
+    signal: AbortSignal.timeout(8_000),
+  });
   const data = (await response.json()) as ShortenResponse;
 
   if (!response.ok || data.errorcode || !data.shorturl) {
@@ -43,6 +45,7 @@ export default new Command({
   ephemeral: true,
 
   async execute(client, interaction) {
+    await interaction.defer();
     const input = interaction.getOptionValue(
       "url",
       ApplicationCommandOptionType.String,

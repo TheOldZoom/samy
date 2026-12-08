@@ -68,6 +68,7 @@ export async function routeInteraction(
       },
       "Error handling interaction",
     );
+    await replyInteractionError(client, interaction);
   } finally {
     await userUpdate;
     client.logger.debug(
@@ -78,6 +79,33 @@ export async function routeInteraction(
       "Interaction routing completed",
     );
     client.finishInteraction();
+  }
+}
+
+async function replyInteractionError(
+  client: Client,
+  interaction: Interaction | MessageComponentInteraction,
+) {
+  try {
+    if (interaction.isAutocomplete()) {
+      if (!interaction.responded) await interaction.respond([]);
+      return;
+    }
+    if (!interaction.isRepliable()) return;
+    const data = {
+      content: "Something went wrong. Please try again.",
+      flags: MessageFlags.Ephemeral as const,
+    };
+    if (interaction.deferred && !interaction.isMessageComponent())
+      await interaction.editReply({ content: data.content });
+    else if (interaction.replied || interaction.deferred)
+      await interaction.followUp(data);
+    else await interaction.reply(data);
+  } catch (error) {
+    client.logger.warn(
+      { err: error, interactionId: interaction.id },
+      "Could not send interaction error response",
+    );
   }
 }
 
@@ -95,35 +123,30 @@ async function consumeDailyUse(
 ): Promise<{ allowed: true } | { allowed: false; resetAt: number }> {
   const resetAt = getTomorrowMidnight();
 
-  const record = await prisma.dailyUsage.findFirst({
-    where: { userId, commandKey },
+  const rows = await prisma.$queryRaw<{ resetAt: Date }[]>`
+    INSERT INTO "DailyUsage" ("id", "userId", "commandKey", "count", "resetAt")
+    VALUES (${crypto.randomUUID()}, ${userId}, ${commandKey}, 1, ${resetAt})
+    ON CONFLICT ("userId", "commandKey") DO UPDATE
+    SET "count" = CASE
+          WHEN "DailyUsage"."resetAt" <= NOW() THEN 1
+          ELSE "DailyUsage"."count" + 1
+        END,
+        "resetAt" = CASE
+          WHEN "DailyUsage"."resetAt" <= NOW() THEN EXCLUDED."resetAt"
+          ELSE "DailyUsage"."resetAt"
+        END
+    WHERE "DailyUsage"."resetAt" <= NOW()
+       OR "DailyUsage"."count" < ${dailyLimit}
+    RETURNING "resetAt"
+  `;
+
+  if (rows.length) return { allowed: true };
+
+  const record = await prisma.dailyUsage.findUniqueOrThrow({
+    where: { userId_commandKey: { userId, commandKey } },
+    select: { resetAt: true },
   });
-
-  if (!record) {
-    await prisma.dailyUsage.create({
-      data: { userId, commandKey, count: 1, resetAt },
-    });
-    return { allowed: true };
-  }
-
-  if (record.resetAt <= new Date()) {
-    await prisma.dailyUsage.update({
-      where: { id: record.id },
-      data: { count: 1, resetAt },
-    });
-    return { allowed: true };
-  }
-
-  if (record.count >= dailyLimit) {
-    return { allowed: false, resetAt: record.resetAt.getTime() };
-  }
-
-  await prisma.dailyUsage.update({
-    where: { id: record.id },
-    data: { count: { increment: 1 } },
-  });
-
-  return { allowed: true };
+  return { allowed: false, resetAt: record.resetAt.getTime() };
 }
 
 async function handleCommand(
@@ -137,7 +160,7 @@ async function handleCommand(
     return;
   }
 
-  const { execute, options, cooldown, key, dailyLimit } =
+  const { execute, options, cooldown, key, dailyLimit, ephemeral } =
     command.resolve(interaction);
 
   client.logger.debug(
@@ -152,7 +175,7 @@ async function handleCommand(
     "Command resolved",
   );
 
-  const wrapped = createInteraction(interaction, options, false);
+  const wrapped = createInteraction(interaction, options, ephemeral);
 
   if (!execute) {
     client.logger.warn(
@@ -288,14 +311,17 @@ async function handleCommand(
       `Error executing command "${command.name}"`,
     );
 
-    const data = v2(
-      new Container().text(Text("Something went wrong running that command.")),
-    );
+    const data = {
+      ...v2(
+        new Container().text(
+          Text("Something went wrong running that command."),
+        ),
+      ),
+      ephemeral: true,
+    };
 
     await (
-      wrapped.isReplied() || wrapped.isDeferred()
-        ? wrapped.followUp(data)
-        : wrapped.reply(data)
+      wrapped.isReplied() ? wrapped.followUp(data) : wrapped.reply(data)
     ).catch(() => {});
   }
 }
@@ -480,6 +506,7 @@ async function handleAutocomplete(
       { err: error },
       `Error handling autocomplete "${command.name}"`,
     );
+    await replyInteractionError(client, interaction);
   }
 }
 
@@ -540,6 +567,7 @@ async function handleComponent(
       },
       `Error handling ${type.slice(0, -1)} "${handler.key}"`,
     );
+    await replyInteractionError(client, interaction);
   }
 }
 
@@ -596,5 +624,6 @@ async function handleModal(
       },
       `Error handling modal "${handler.key}"`,
     );
+    await replyInteractionError(client, interaction);
   }
 }

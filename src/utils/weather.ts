@@ -166,7 +166,12 @@ export function getWeather(query: string, unit: "metric" | "imperial") {
   const cached = weatherCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
-  const value = loadWeather(query.trim(), unit === "imperial");
+  const value = loadWeather(query.trim(), unit === "imperial").catch(
+    (error) => {
+      weatherCache.delete(key);
+      throw error;
+    },
+  );
   weatherCache.set(key, { expiresAt: Date.now() + 5 * 60 * 1000, value });
   if (weatherCache.size > 100)
     weatherCache.delete(weatherCache.keys().next().value!);
@@ -201,7 +206,10 @@ export function searchLocations(query: string) {
       seen.add(label);
       return [{ name: label, value: label }];
     });
-  })().catch(() => []);
+  })().catch(() => {
+    locationCache.delete(normalized);
+    return [];
+  });
 
   locationCache.set(normalized, {
     expiresAt: Date.now() + 10 * 60 * 1000,

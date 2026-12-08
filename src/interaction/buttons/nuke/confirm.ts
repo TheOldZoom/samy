@@ -16,9 +16,9 @@ export default new InteractionHandler({
           true,
         ),
       );
-    if (!i.memberPermissions?.has(PermissionFlagsBits.ManageChannels))
+    if (!i.memberPermissions?.has(PermissionFlagsBits.Administrator))
       return await i.reply(
-        response("You no longer have permission to manage channels.", true),
+        response("You no longer have administrator permission.", true),
       );
     const old = await i.guild.channels.fetch(id!).catch(() => null);
     if (
@@ -28,17 +28,44 @@ export default new InteractionHandler({
     )
       return await i.reply(response("That channel no longer exists.", true));
     const replacement = await old.clone({ reason: `Nuked by ${i.user.tag}` });
-    await replacement.setPosition(old.position);
-    await old.delete(`Nuked by ${i.user.tag}`);
-    if ("send" in replacement)
-      await replacement.send(
+    try {
+      await replacement.setPosition(old.position);
+      await old.delete(`Nuked by ${i.user.tag}`);
+    } catch {
+      const original = await i.guild.channels
+        .fetch(id!, { force: true })
+        .catch(() => null);
+      const cleaned = original
+        ? await replacement
+            .delete("Cleaning up failed channel recreation")
+            .then(() => true)
+            .catch(() => false)
+        : false;
+      await i.updateMessage(
         v2(
           new Container().text(
             Text(`-# ${icons.deletechannel} · Channel recreation`),
-            Text(`Channel recreated by <@${i.user.id}>.`),
+            Text(
+              cleaned
+                ? "Could not recreate the channel. The original channel is still available."
+                : `Could not finish recreating the channel. Check ${replacement} and the original channel before trying again.`,
+            ),
           ),
         ),
       );
+      return;
+    }
+    if ("send" in replacement)
+      await replacement
+        .send(
+          v2(
+            new Container().text(
+              Text(`-# ${icons.deletechannel} · Channel recreation`),
+              Text(`Channel recreated by <@${i.user.id}>.`),
+            ),
+          ),
+        )
+        .catch(() => null);
     await i.updateMessage(
       v2(
         new Container().text(

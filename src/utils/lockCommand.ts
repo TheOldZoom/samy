@@ -6,6 +6,12 @@ import {
 import Command from "@/classes/Command";
 import { icons } from "@/utils/icons";
 import { DEFAULT_REASON, response } from "@/utils/moderation";
+import {
+  applyLock,
+  hasLockSnapshot,
+  hasSendAllowBypass,
+  restoreLock,
+} from "@/utils/permissionLocks";
 import { Container, Text, v2 } from "@/utils/ui/components";
 
 const types: [
@@ -19,22 +25,6 @@ const types: [
   ChannelType.GuildForum,
   ChannelType.GuildMedia,
 ];
-
-const LOCKED = {
-  SendMessages: false,
-  SendMessagesInThreads: false,
-  AddReactions: false,
-  CreatePublicThreads: false,
-  CreatePrivateThreads: false,
-};
-
-const UNLOCKED = {
-  SendMessages: null,
-  SendMessagesInThreads: null,
-  AddReactions: null,
-  CreatePublicThreads: null,
-  CreatePrivateThreads: null,
-};
 
 export function lockCommand(kind: "lock" | "unlock") {
   const locking = kind === "lock";
@@ -97,20 +87,32 @@ export function lockCommand(kind: "lock" | "unlock") {
           .get(roleId)
           ?.deny.has(PermissionFlagsBits.SendMessages) ?? false;
 
-      if (locking === alreadyLocked)
+      const managed = await hasLockSnapshot("channel", channel, roleId);
+      if (locking ? alreadyLocked : !managed)
         return await interaction.reply(
           response(
-            `${channel} is already ${locking ? "locked" : "unlocked"} for ${roleLabel}.`,
+            locking
+              ? `${channel} is already locked for ${roleLabel}.`
+              : `I have no saved lock to restore for ${roleLabel} in ${channel}.`,
             true,
           ),
         );
 
       try {
-        await channel.permissionOverwrites.edit(
-          roleId,
-          locking ? LOCKED : UNLOCKED,
-          { reason: `${interaction.user.tag}: ${reason}` },
-        );
+        if (locking)
+          await applyLock(
+            "channel",
+            channel,
+            roleId,
+            `${interaction.user.tag}: ${reason}`,
+          );
+        else
+          await restoreLock(
+            "channel",
+            channel,
+            roleId,
+            `${interaction.user.tag}: ${reason}`,
+          );
       } catch {
         return await interaction.reply(
           response(
@@ -139,7 +141,7 @@ export function lockCommand(kind: "lock" | "unlock") {
 
       await interaction.reply(
         response(
-          `${locking ? "Locked" : "Unlocked"} ${channel} for ${roleLabel}.\nReason: ${reason}`,
+          `${locking ? "Locked" : "Unlocked"} ${channel} for ${roleLabel}.\nReason: ${reason}${locking && hasSendAllowBypass(channel, [roleId]) ? "\nSome members may still send messages through another role or member-specific allow." : ""}`,
         ),
       );
     },
