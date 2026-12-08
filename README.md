@@ -58,6 +58,8 @@ Use `/` in Discord to browse Samy's commands.
 
 For the full command list, visit the [Samy command documentation](https://samy.zoomhub.xyz/commands).
 
+The public website API, opt-in server showcase, and deployment settings are documented in [docs/website-api.md](docs/website-api.md).
+
 For information about building embeds and Components V2 messages, see the [scripting guide](docs/scripting.md).
 
 ## Contributing

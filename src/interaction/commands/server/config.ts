@@ -7,6 +7,7 @@ import {
   getMentionLinksEnabled,
   setMentionLinksEnabled,
 } from "@/libs/GuildConfig";
+import prisma from "@/libs/Prisma";
 import { Container, Text, v2 } from "@/utils/ui/components";
 import {
   imuteConfig,
@@ -72,6 +73,67 @@ const mentionLinks = new SubcommandGroup({
   ],
 });
 
+const showcase = new SubcommandGroup({
+  name: "showcase",
+  description: "Control whether this server appears on Samy's website.",
+  subcommands: [
+    new Subcommand({
+      name: "enable",
+      description: "List this server publicly on Samy's website.",
+      async execute(_client, interaction) {
+        if (!interaction.guildId) return;
+        await interaction.defer(true);
+        await prisma.guildConfig.upsert({
+          where: { guildId: interaction.guildId },
+          create: { guildId: interaction.guildId, publicShowcaseEnabled: true },
+          update: { publicShowcaseEnabled: true },
+        });
+        await interaction.reply(
+          response(
+            "This server is now listed on Samy's website. Its name, icon, banner, description, and member count may be shown. No invite is published.",
+          ),
+        );
+      },
+    }),
+    new Subcommand({
+      name: "disable",
+      description: "Remove this server from Samy's website.",
+      async execute(_client, interaction) {
+        if (!interaction.guildId) return;
+        await interaction.defer(true);
+        await prisma.guildConfig.upsert({
+          where: { guildId: interaction.guildId },
+          create: {
+            guildId: interaction.guildId,
+            publicShowcaseEnabled: false,
+          },
+          update: { publicShowcaseEnabled: false },
+        });
+        await interaction.reply(
+          response("This server is no longer listed on Samy's website."),
+        );
+      },
+    }),
+    new Subcommand({
+      name: "status",
+      description: "Check this server's public listing setting.",
+      async execute(_client, interaction) {
+        if (!interaction.guildId) return;
+        await interaction.defer(true);
+        const config = await prisma.guildConfig.findUnique({
+          where: { guildId: interaction.guildId },
+          select: { publicShowcaseEnabled: true },
+        });
+        await interaction.reply(
+          response(
+            `Website listing is **${config?.publicShowcaseEnabled ? "enabled" : "disabled"}**.`,
+          ),
+        );
+      },
+    }),
+  ],
+});
+
 export default new Command({
   name: "config",
   description: "Configure this server.",
@@ -88,6 +150,7 @@ export default new Command({
       subcommands: [...leaver.subcommands.values()],
     }),
     mentionLinks,
+    showcase,
     imuteConfig,
     rmuteConfig,
     jailConfig,

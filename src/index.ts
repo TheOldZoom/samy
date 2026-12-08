@@ -1,4 +1,5 @@
 import Client from "./classes/Client";
+import { startWebsiteApi } from "./api/server";
 
 const client = new Client();
 
@@ -13,6 +14,7 @@ client.logger.debug(
 );
 
 let shuttingDown = false;
+let stopWebsiteApi: (() => void) | undefined;
 
 async function shutdown(signal: string) {
   if (shuttingDown) return;
@@ -29,6 +31,7 @@ async function shutdown(signal: string) {
   timeout.unref();
 
   try {
+    stopWebsiteApi?.();
     await client.destroy();
 
     clearTimeout(timeout);
@@ -66,6 +69,12 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
 
 try {
   await client.login();
+  try {
+    if (!client.shard || client.shard.ids.includes(0))
+      stopWebsiteApi = startWebsiteApi(client);
+  } catch (error) {
+    client.logger.error({ err: error }, "Website API did not start");
+  }
 } catch (error) {
   client.logger.fatal({ err: error }, "Bot startup failed");
   process.exitCode = 1;

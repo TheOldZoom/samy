@@ -137,6 +137,7 @@ export interface ResolvedCommand {
 
 export default class Command {
   public readonly data: RESTPostAPIChatInputApplicationCommandsJSONBody;
+  public category = "utility";
 
   public readonly cooldown?: number;
   public readonly dailyLimit?: number;
@@ -372,6 +373,7 @@ export async function LoadCommands(client: Client) {
         "Duplicate command replaced",
       );
     }
+    command.category = file.split("/").at(-2) ?? "utility";
     client.commands.set(command.name, command);
     client.logger.debug({ command: command.name, file }, "Loaded command");
     client.logger.info("[COMMAND]:".padEnd(10) + " " + command.name);
