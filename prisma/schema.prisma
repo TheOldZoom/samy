@@ -71,6 +71,7 @@ model DailyUsage {
 model GuildConfig {
   guildId             String  @id
   mentionLinksEnabled Boolean @default(false)
+  publicShowcaseEnabled Boolean @default(false)
 }
 
 model Welcome {
@@ -211,4 +212,9 @@ model ForcedNickname {
   createdAt   DateTime @default(now())
 
   @@unique([guildId, userId])
+}
+
+model CommandUsage {
+  commandKey String @id
+  count      BigInt @default(0)
 }

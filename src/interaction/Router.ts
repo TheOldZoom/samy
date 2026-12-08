@@ -288,6 +288,15 @@ async function handleCommand(
   );
   try {
     await execute(client, wrapped);
+    void prisma.commandUsage
+      .upsert({
+        where: { commandKey: key },
+        create: { commandKey: key, count: 1n },
+        update: { count: { increment: 1n } },
+      })
+      .catch((error) =>
+        client.logger.warn({ err: error, key }, "Usage tracking failed"),
+      );
     client.logger.debug(
       {
         interactionId: interaction.id,

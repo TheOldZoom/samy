@@ -11,6 +11,11 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-samy}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-samy}
       WEBSITE_URL: ${WEBSITE_URL}
       DISCORD_URL: ${DISCORD_URL}
+      WEBSITE_API_HOST: 0.0.0.0
+      WEBSITE_API_PORT: ${WEBSITE_API_PORT:-8787}
+      WEBSITE_ORIGIN: ${WEBSITE_ORIGIN:-https://samy.zoomhub.xyz}
+    ports:
+      - "127.0.0.1:${WEBSITE_API_PORT:-8787}:${WEBSITE_API_PORT:-8787}"
     depends_on:
       db:
         condition: service_healthy
@@ -20,8 +25,6 @@ services:
   db:
     image: postgres:18
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-samy}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
