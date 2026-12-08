@@ -93,7 +93,7 @@ export function createInteraction<T extends PatchableInteraction>(
       ? "deferred"
       : "none";
   const requestedEphemeral = getEphemeralOption(raw, resolvedOptions);
-  let ephemeral = requestedEphemeral ?? defaultEphemeral;
+  let ephemeral = requestedEphemeral ?? false;
 
   const patched = raw as unknown as Interaction<T>;
 
