@@ -2,7 +2,6 @@ import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 import Command from "@/classes/Command";
 import prisma from "@/libs/Prisma";
 import { withModerationLock } from "@/utils/moderationLocks";
-import { restoreJailPermissions } from "@/utils/jailPermissions";
 import {
   canModerate,
   createCase,
@@ -70,7 +69,6 @@ export default new Command({
     await withModerationLock(interaction.guild.id, userId, "jail", async () => {
       if (member?.roles.cache.has(roleId))
         await member.roles.remove(roleId, `${interaction.user.tag}: ${reason}`);
-      await restoreJailPermissions(interaction.guild!, userId);
       await prisma.temporaryAction.deleteMany({
         where: { guildId: interaction.guild!.id, userId, type: "jail" },
       });

@@ -4,7 +4,6 @@ import Event from "@/classes/Event";
 import type Client from "@/classes/Client";
 import prisma from "@/libs/Prisma";
 import { withModerationLock } from "@/utils/moderationLocks";
-import { restoreJailPermissions } from "@/utils/jailPermissions";
 
 async function expireModerationActions(client: Client) {
   const now = new Date();
@@ -30,7 +29,6 @@ async function expireModerationActions(client: Client) {
         if (member?.roles.cache.has(current.roleId))
           await member.roles.remove(current.roleId, "Temporary mute expired");
         if (row.type === "jail") {
-          await restoreJailPermissions(guild, row.userId);
           await prisma.jailedMember.deleteMany({
             where: { guildId: row.guildId, userId: row.userId },
           });

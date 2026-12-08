@@ -2,10 +2,7 @@ import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 import Command from "@/classes/Command";
 import prisma from "@/libs/Prisma";
 import { withModerationLock } from "@/utils/moderationLocks";
-import {
-  applyJailPermissions,
-  restoreJailPermissions,
-} from "@/utils/jailPermissions";
+import { applyJailPermissions } from "@/utils/jailPermissions";
 import { msToHuman, parseDuration } from "@/utils/duration";
 import {
   canModerate,
@@ -111,6 +108,11 @@ export default new Command({
         where: { guildId_userId: { guildId: interaction.guild!.id, userId } },
       });
       const hadRole = member.roles.cache.has(jailRole.id);
+      await applyJailPermissions(
+        interaction.guild!,
+        jailRole.id,
+        config.jailChannelId!,
+      );
       try {
         await member.roles.add(jailRole, `${interaction.user.tag}: ${reason}`);
         await prisma.jailedMember.upsert({
@@ -122,11 +124,6 @@ export default new Command({
           },
           update: { roleId: jailRole.id },
         });
-        await applyJailPermissions(
-          interaction.guild!,
-          userId,
-          config.jailChannelId!,
-        );
         if (expiresAt) {
           await prisma.temporaryAction.upsert({
             where: {
@@ -152,9 +149,6 @@ export default new Command({
         }
       } catch (error) {
         if (!existing) {
-          await restoreJailPermissions(interaction.guild!, userId).catch(
-            () => null,
-          );
           if (!hadRole)
             await member.roles
               .remove(jailRole, "Jail setup failed")
