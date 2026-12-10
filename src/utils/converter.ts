@@ -224,18 +224,54 @@ const currencyCache = new Map<
   { expiresAt: number; value: CurrencyRate }
 >();
 
+async function fetchCurrencyRate(
+  from: string,
+  to: string,
+): Promise<CurrencyRate> {
+  let response: Response | undefined;
+  try {
+    response = await fetch(
+      `https://api.frankfurter.dev/v2/rate/${from.toLowerCase()}/${to.toLowerCase()}`,
+      { signal: AbortSignal.timeout(8_000) },
+    );
+    if (response.ok) return (await response.json()) as CurrencyRate;
+  } catch {
+    // Unreachable or timed out, use the backup source below.
+  }
+
+  // Frankfurter answered and doesn't know the code.
+  if (response && (response.status === 404 || response.status === 422)) {
+    throw new Error("Unsupported currency code");
+  }
+  return fetchBackupRate(from, to);
+}
+
+// ECB reference rates only, so about 30 currencies.
+async function fetchBackupRate(
+  from: string,
+  to: string,
+): Promise<CurrencyRate> {
+  const unavailable = new Error("Exchange rates are unavailable right now");
+  const response = await fetch(
+    `https://allratestoday.com/api/compat/frankfurter/latest?from=${from}&to=${to}`,
+    { signal: AbortSignal.timeout(8_000) },
+  ).catch(() => undefined);
+  if (!response?.ok) throw unavailable;
+
+  const data = (await response.json().catch(() => undefined)) as
+    { date?: string; rates?: Record<string, number> } | undefined;
+  const rate = data?.rates?.[to];
+  if (!rate) throw unavailable;
+  return { date: data?.date ?? "", base: from, quote: to, rate };
+}
+
 async function currencyRate(from: string, to: string) {
   if (from === to) return { date: "", base: from, quote: to, rate: 1 };
   const key = `${from}:${to}`;
   const cached = currencyCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
-  const response = await fetch(
-    `https://api.frankfurter.dev/v2/rate/${from.toLowerCase()}/${to.toLowerCase()}`,
-    { signal: AbortSignal.timeout(8_000) },
-  );
-  if (!response.ok) throw new Error("Unsupported currency code");
-  const value = (await response.json()) as CurrencyRate;
+  const value = await fetchCurrencyRate(from, to);
   currencyCache.set(key, { expiresAt: Date.now() + 60 * 60 * 1000, value });
   if (currencyCache.size > 100)
     currencyCache.delete(currencyCache.keys().next().value!);
