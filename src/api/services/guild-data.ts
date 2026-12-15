@@ -54,6 +54,22 @@ async function loadGuildData(guild: Guild) {
         : null,
     lockdownChannels: [...channels.values()]
       .filter((channel) => channel !== null)
+      .filter((channel) => channel.type !== ChannelType.GuildCategory)
+      .map((channel) => ({
+        id: channel.id,
+        name: channel.name,
+        canManage:
+          "permissionOverwrites" in channel &&
+          Boolean(
+            channel.permissionsFor(bot)?.has(PermissionFlagsBits.ManageRoles),
+          ),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    categories: [...channels.values()]
+      .filter(
+        (channel) =>
+          channel !== null && channel.type === ChannelType.GuildCategory,
+      )
       .map((channel) => ({
         id: channel.id,
         name: channel.name,
@@ -110,7 +126,15 @@ async function loadGuildData(guild: Guild) {
         jailRoleId: moderation?.jailRoleId ?? null,
         jailChannelId: moderation?.jailChannelId ?? null,
       },
-      lockdownChannels: lockdownChannels.map((x) => x.channelId),
+      lockdownChannels: lockdownChannels
+        .map((x) => x.channelId)
+        .filter((id) => {
+          const channel = channels.get(id);
+          return channel?.type !== ChannelType.GuildCategory;
+        }),
+      lockdownCategories: lockdownChannels
+        .map((x) => x.channelId)
+        .filter((id) => channels.get(id)?.type === ChannelType.GuildCategory),
       lockdownRoles: lockdownRoles.map((x) => x.roleId),
     },
   };

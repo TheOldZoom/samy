@@ -386,7 +386,7 @@ export const jailConfig = new SubcommandGroup({
 });
 function lockSub(
   name: string,
-  kind: "channel" | "role",
+  kind: "channel" | "category" | "role",
   action: "add" | "remove" | "list",
 ) {
   const targetLabel = kind[0]!.toUpperCase() + kind.slice(1);
@@ -402,7 +402,7 @@ function lockSub(
               name: kind,
               description: `${targetLabel} to ${action}.`,
               type:
-                kind === "channel"
+                kind === "channel" || kind === "category"
                   ? ApplicationCommandOptionType.Channel
                   : ApplicationCommandOptionType.Role,
               required: true,
@@ -413,18 +413,39 @@ function lockSub(
 
       if (!interaction.guildId) return;
       if (action === "list") {
-        const mentions =
-          kind === "channel"
-            ? (
-                await prisma.lockdownChannel.findMany({
-                  where: { guildId: interaction.guildId },
-                })
-              ).map((row) => `<#${row.channelId}>`)
-            : (
-                await prisma.lockdownRole.findMany({
-                  where: { guildId: interaction.guildId },
-                })
-              ).map((row) => `<@&${row.roleId}>`);
+        if (kind === "channel" || kind === "category") {
+          const guild = interaction.guild;
+          const channels = guild ? await guild.channels.fetch() : null;
+          const rows = await prisma.lockdownChannel.findMany({
+            where: { guildId: interaction.guildId },
+          });
+          const mentions = rows
+            .filter((row) => {
+              const channel = channels?.get(row.channelId);
+              return kind === "category"
+                ? channel?.type === ChannelType.GuildCategory
+                : channel?.type !== ChannelType.GuildCategory;
+            })
+            .map((row) =>
+              kind === "category"
+                ? `<#${row.channelId}>`
+                : `<#${row.channelId}>`,
+            );
+          await interaction.reply(
+            response(
+              mentions.length
+                ? mentions.join("\n")
+                : `No lockdown ${kind}s configured.`,
+              true,
+            ),
+          );
+          return;
+        }
+        const mentions = (
+          await prisma.lockdownRole.findMany({
+            where: { guildId: interaction.guildId },
+          })
+        ).map((row) => `<@&${row.roleId}>`);
         await interaction.reply(
           response(
             mentions.length
@@ -437,22 +458,48 @@ function lockSub(
       }
       const id = interaction.getOptionValue(
         kind,
-        kind === "channel"
+        kind === "channel" || kind === "category"
           ? ApplicationCommandOptionType.Channel
           : ApplicationCommandOptionType.Role,
       )!;
-      if (kind === "channel" && action === "add") {
-        await prisma.lockdownChannel.upsert({
-          where: {
-            guildId_channelId: { guildId: interaction.guildId, channelId: id },
-          },
-          create: { guildId: interaction.guildId, channelId: id },
-          update: {},
-        });
-      } else if (kind === "channel") {
-        await prisma.lockdownChannel.deleteMany({
-          where: { guildId: interaction.guildId, channelId: id },
-        });
+      if (kind === "channel" || kind === "category") {
+        if (action === "add" && interaction.guild) {
+          const channel = await interaction.guild.channels
+            .fetch(id)
+            .catch(() => null);
+          if (
+            (kind === "category" &&
+              channel?.type !== ChannelType.GuildCategory) ||
+            (kind === "channel" &&
+              (!channel || channel.type === ChannelType.GuildCategory))
+          ) {
+            await interaction.reply(
+              response(
+                kind === "category"
+                  ? "That target is not a category."
+                  : "That target is not a channel.",
+                true,
+              ),
+            );
+            return;
+          }
+        }
+        if (action === "add") {
+          await prisma.lockdownChannel.upsert({
+            where: {
+              guildId_channelId: {
+                guildId: interaction.guildId,
+                channelId: id,
+              },
+            },
+            create: { guildId: interaction.guildId, channelId: id },
+            update: {},
+          });
+        } else {
+          await prisma.lockdownChannel.deleteMany({
+            where: { guildId: interaction.guildId, channelId: id },
+          });
+        }
       } else if (action === "add") {
         await prisma.lockdownRole.upsert({
           where: {
@@ -482,6 +529,9 @@ export const lockdownConfig = new SubcommandGroup({
     lockSub("channel-add", "channel", "add"),
     lockSub("channel-list", "channel", "list"),
     lockSub("channel-remove", "channel", "remove"),
+    lockSub("category-add", "category", "add"),
+    lockSub("category-list", "category", "list"),
+    lockSub("category-remove", "category", "remove"),
     lockSub("role-add", "role", "add"),
     lockSub("role-list", "role", "list"),
     lockSub("role-remove", "role", "remove"),

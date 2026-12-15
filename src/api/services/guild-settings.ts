@@ -228,16 +228,20 @@ export async function updateGuildSettings(
         targetId: id,
       } = (change as Body) ?? {};
       if (
-        (type !== "channel" && type !== "role") ||
+        (type !== "channel" && type !== "category" && type !== "role") ||
         (mode !== "add" && mode !== "remove") ||
         typeof id !== "string" ||
         !snowflake(id)
       )
         return fail(400, "Invalid lockdown target");
-      if (type === "channel") {
+      if (type === "channel" || type === "category") {
         if (mode === "add") {
           const channel = await guild.channels.fetch(id, { force: true });
           if (!channel) return fail(400, "Channel is unavailable");
+          if (type === "category" && channel.type !== ChannelType.GuildCategory)
+            return fail(400, "Category is unavailable");
+          if (type === "channel" && channel.type === ChannelType.GuildCategory)
+            return fail(400, "Channel is unavailable");
           writes.push(
             prisma.lockdownChannel.upsert({
               where: {
