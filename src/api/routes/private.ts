@@ -34,6 +34,11 @@ export function createPrivateRoutes(client: Client) {
   app.use("*", async (c, next) => {
     const unauthorized = authorizePrivateRequest(c.req.raw);
     if (unauthorized) {
+      if (c.req.path.endsWith("/auth/discord/exchange"))
+        client.logger.warn(
+          { status: unauthorized.status },
+          "Discord OAuth exchange rejected by private API authentication",
+        );
       c.res = unauthorized;
     } else {
       const body = await readPrivateBody(c.req.raw);
@@ -48,11 +53,27 @@ export function createPrivateRoutes(client: Client) {
   });
   app.post("/messages/preview", (c) => messagePreviewRoute(c.var.body));
   app.post("/auth/discord/exchange", async (c) => {
-    if (!process.env.WEBSITE_API_SECRET)
+    if (!process.env.WEBSITE_API_SECRET) {
+      client.logger.error(
+        { reason: "WEBSITE_API_SECRET is not configured" },
+        "Discord OAuth exchange is disabled",
+      );
       return privateJson(
         fail(503, "Discord sign-in requires private API authentication"),
       );
-    return privateJson(await exchangeDiscordCode(c.var.body));
+    }
+    const result = await exchangeDiscordCode(c.var.body);
+    if (result.status >= 500)
+      client.logger.error(
+        { status: result.status, reason: result.error?.message },
+        "Discord OAuth exchange failed",
+      );
+    else if (result.status !== 200)
+      client.logger.warn(
+        { status: result.status, reason: result.error?.message },
+        "Discord OAuth exchange rejected",
+      );
+    return privateJson(result);
   });
   app.post("/verification/inspect", async (c) => {
     if (!process.env.WEBSITE_API_SECRET)

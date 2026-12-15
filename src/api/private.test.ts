@@ -64,18 +64,22 @@ describe("private website API", () => {
           { status: 200 },
         ),
       );
+    const client = {
+      logger: { error() {}, warn() {}, debug() {} },
+    } as unknown as Client;
     try {
-      const response = await createWebsiteApi(
-        {} as Client,
-        "http://localhost",
-      ).request("http://localhost/internal/v1/auth/discord/exchange", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${secret}` },
-        body: JSON.stringify({
-          code: "single-use-code",
-          redirectUri: "http://localhost:3000/api/auth/callback",
-        }),
-      });
+      const app = createWebsiteApi(client, "http://localhost");
+      const response = await app.request(
+        "http://localhost/internal/v1/auth/discord/exchange",
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${secret}` },
+          body: JSON.stringify({
+            code: "single-use-code",
+            redirectUri: "http://localhost:3000/api/auth/callback",
+          }),
+        },
+      );
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         data: {
@@ -92,17 +96,17 @@ describe("private website API", () => {
         "https://discord.com/api/v10/users/@me",
       );
 
-      const invalidRedirect = await createWebsiteApi(
-        {} as Client,
-        "http://localhost",
-      ).request("http://localhost/internal/v1/auth/discord/exchange", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${secret}` },
-        body: JSON.stringify({
-          code: "single-use-code",
-          redirectUri: "https://attacker.example/api/auth/callback",
-        }),
-      });
+      const invalidRedirect = await app.request(
+        "http://localhost/internal/v1/auth/discord/exchange",
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${secret}` },
+          body: JSON.stringify({
+            code: "single-use-code",
+            redirectUri: "https://attacker.example/api/auth/callback",
+          }),
+        },
+      );
       expect(invalidRedirect.status).toBe(400);
       expect(discordFetch).toHaveBeenCalledTimes(2);
     } finally {
