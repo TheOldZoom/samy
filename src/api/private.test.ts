@@ -9,10 +9,38 @@ import { buildScriptMessage } from "@/libs/scripting";
 import { TIME_ZONES } from "@/utils/timezone";
 import { createWebsiteApi } from "./server";
 import { executeGuildAction } from "./services/guild-action";
+import { lockdownRetryAt } from "./services/lockdown-action";
 
 const secret = "test-private-api-secret-at-least-24-characters";
 const guildId = "123456789012345678";
 const userId = "234567890123456789";
+
+describe("lockdown rate limit", () => {
+  test("allows fewer than five changes in an hour", () => {
+    const now = Date.now();
+    expect(
+      lockdownRetryAt(
+        Array.from({ length: 4 }, (_, index) => new Date(now - index * 1000)),
+        now,
+      ),
+    ).toBeNull();
+  });
+
+  test("releases the server limit when its oldest of five changes expires", () => {
+    const now = Date.now();
+    const recentChanges = Array.from(
+      { length: 5 },
+      (_, index) => new Date(now - (index + 1) * 60_000),
+    );
+    expect(lockdownRetryAt(recentChanges, now)).toBe(now + 55 * 60_000);
+    expect(
+      lockdownRetryAt(
+        [new Date(now - 60 * 60_000), ...recentChanges.slice(1)],
+        now,
+      ),
+    ).toBeNull();
+  });
+});
 
 describe("private website API", () => {
   test("requires a shared secret for Discord proxy endpoints", async () => {
@@ -559,6 +587,32 @@ describe("private website API", () => {
 });
 
 describe("dashboard setup API", () => {
+  test("requires Manage Channels to create server log channels", async () => {
+    const guild = {
+      id: guildId,
+      members: {
+        fetch: async () => ({
+          permissions: new PermissionsBitField(PermissionFlagsBits.ManageGuild),
+        }),
+      },
+    };
+    const client = {
+      guilds: { cache: new Map([[guildId, guild]]) },
+    } as unknown as Client;
+    const result = await executeGuildAction(client, {
+      guildId,
+      userId,
+      method: "POST",
+      resource: "logs",
+      body: { action: "setup", reason: "test" },
+    });
+
+    expect(result?.status).toBe(403);
+    expect(result?.error?.message).toBe(
+      "Manage Channels permission is required to create log channels",
+    );
+  });
+
   test("preserves confirmed installations when a shard cannot answer", async () => {
     process.env.WEBSITE_API_SECRET = secret;
     const remoteGuildId = "345678901234567890";

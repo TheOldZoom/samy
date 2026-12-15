@@ -47,6 +47,20 @@ through a `Bearer` authorization header.
 | `POST`                         | `/internal/v1/verification/discord/exchange`                | Exchange a verification OAuth code for identity only |
 | `POST`                         | `/internal/v1/verification/complete`                        | Consume a link and assign the configured role        |
 
+The guild dashboard resources also include:
+
+| Method                 | Path                                                               | Description                                                                 |
+| ---------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `GET`, `PATCH`, `POST` | `/internal/v1/guilds/:guildId/logs`                                | Read or update log settings; `POST` creates and configures all log channels |
+| `GET`                  | `/internal/v1/guilds/:guildId/log-activity?page=&limit=&category=` | Read paginated recent log entries                                           |
+| `GET`                  | `/internal/v1/guilds/:guildId/invites`                             | Read the invite leaderboard and recent joins                                |
+| `GET`, `PATCH`         | `/internal/v1/guilds/:guildId/analytics`                           | Read or update analytics enablement and retention (365 days by default)     |
+| `GET`                  | `/internal/v1/guilds/:guildId/analytics-summary?range=7d           | 30d                                                                         | 90d` | Read aggregate analytics for the selected range |
+
+Every guild route rechecks the requesting Discord member's Manage Server permission.
+Log-channel setup also requires Manage Channels for the requester and Samy.
+These routes validate guild and setting inputs; invalid channels or roles are rejected.
+
 Private responses disable browser caching.
 
 Dashboard jail setup and lockdown changes return `202 Accepted` with a job ID

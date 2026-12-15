@@ -1,0 +1,144 @@
+import {
+  PermissionFlagsBits,
+  type Guild,
+  type GuildMember,
+  type PartialGuildMember,
+  type Invite,
+} from "discord.js";
+import prisma from "@/libs/Prisma";
+import { recordGuildEvent } from "@/libs/Analytics";
+
+type InviteSnapshot = { code: string; uses: number; inviterId: string | null };
+const snapshots = new Map<string, Map<string, InviteSnapshot>>();
+const joins = new Map<string, Map<string, string>>();
+
+export function diffInviteUses(
+  previous: Map<string, InviteSnapshot>,
+  current: Iterable<InviteSnapshot>,
+) {
+  for (const invite of current) {
+    const old = previous.get(invite.code);
+    if (!old || invite.uses > old.uses) return invite;
+  }
+  return null;
+}
+
+export async function refreshInviteCache(guild: Guild) {
+  if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild))
+    return;
+  const invites = await guild.invites.fetch().catch(() => null);
+  if (!invites) return;
+  const next = new Map<string, InviteSnapshot>();
+  for (const invite of invites.values()) {
+    next.set(invite.code, {
+      code: invite.code,
+      uses: invite.uses ?? 0,
+      inviterId: invite.inviter?.id ?? null,
+    });
+  }
+  snapshots.set(guild.id, next);
+}
+
+export function updateInviteSnapshot(
+  guild: Guild,
+  invite: Invite,
+  removed = false,
+) {
+  const cache = snapshots.get(guild.id) ?? new Map();
+  if (removed) cache.delete(invite.code);
+  else
+    cache.set(invite.code, {
+      code: invite.code,
+      uses: invite.uses ?? 0,
+      inviterId: invite.inviter?.id ?? null,
+    });
+  snapshots.set(guild.id, cache);
+}
+
+export async function trackInviteJoin(guild: Guild, member: GuildMember) {
+  let inviteCode: string | null = null;
+  let inviterId: string | null = null;
+  try {
+    const previous = snapshots.get(guild.id);
+    const current = await guild.invites.fetch().catch(() => null);
+    if (previous && current) {
+      let changed: InviteSnapshot | null = null;
+      for (const invite of current.values()) {
+        const old = previous.get(invite.code);
+        if (!old || (invite.uses ?? 0) > old.uses) {
+          changed = {
+            code: invite.code,
+            uses: invite.uses ?? 0,
+            inviterId: invite.inviter?.id ?? null,
+          };
+          break;
+        }
+      }
+      if (changed) {
+        inviteCode = changed.code;
+        inviterId = changed.inviterId;
+        previous.set(changed.code, changed);
+      } else if (guild.vanityURLCode) {
+        inviteCode = guild.vanityURLCode;
+      }
+    }
+  } catch {
+    inviteCode = null;
+  }
+
+  const record = await prisma.guildInviteJoin.create({
+    data: {
+      guildId: guild.id,
+      inviteCode,
+      inviterId,
+      joinerId: member.id,
+      joinedAt: new Date(),
+    },
+  });
+  let guildJoins = joins.get(guild.id);
+  if (!guildJoins) {
+    guildJoins = new Map();
+    joins.set(guild.id, guildJoins);
+  }
+  guildJoins.set(member.id, record.id);
+  await recordGuildEvent({
+    guildId: guild.id,
+    type: "invite_use",
+    actorId: inviterId,
+    targetId: member.id,
+    metadata: { inviteCode, vanity: false },
+  });
+  return { inviteCode, inviterId };
+}
+
+export async function trackInviteLeave(
+  guild: Guild,
+  member: GuildMember | PartialGuildMember,
+) {
+  const guildJoins = joins.get(guild.id);
+  let joinId = guildJoins?.get(member.id);
+  guildJoins?.delete(member.id);
+  if (!joinId) {
+    const latest = await prisma.guildInviteJoin.findFirst({
+      where: { guildId: guild.id, joinerId: member.id, leftAt: null },
+      orderBy: { joinedAt: "desc" },
+    });
+    joinId = latest?.id;
+  }
+  if (!joinId) return null;
+  const config = await prisma.guildConfig.findUnique({
+    where: { guildId: guild.id },
+    select: { fakeJoinWindowMinutes: true },
+  });
+  const windowMs = (config?.fakeJoinWindowMinutes ?? 10) * 60_000;
+  const record = await prisma.guildInviteJoin.findUnique({
+    where: { id: joinId },
+  });
+  if (!record) return null;
+  const fake = Date.now() - record.joinedAt.getTime() <= windowMs;
+  await prisma.guildInviteJoin.update({
+    where: { id: joinId },
+    data: { leftAt: new Date(), fake },
+  });
+  return { fake, record };
+}

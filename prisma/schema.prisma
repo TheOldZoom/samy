@@ -72,6 +72,29 @@ model GuildConfig {
   guildId                            String    @id
   mentionLinksEnabled                Boolean   @default(false)
   publicShowcaseEnabled              Boolean   @default(false)
+  analyticsEnabled                   Boolean   @default(true)
+  analyticsRetentionDays             Int       @default(365)
+  fakeJoinWindowMinutes              Int       @default(10)
+  logDefaultChannelId                String?
+  logMessagesEnabled                 Boolean   @default(false)
+  logMessagesChannelId               String?
+  logMembersEnabled                  Boolean   @default(false)
+  logMembersChannelId                String?
+  logModerationEnabled               Boolean   @default(false)
+  logModerationChannelId             String?
+  logChannelsEnabled                 Boolean   @default(false)
+  logChannelsChannelId               String?
+  logRolesEnabled                    Boolean   @default(false)
+  logRolesChannelId                  String?
+  logServerEnabled                   Boolean   @default(false)
+  logServerChannelId                 String?
+  logVoiceEnabled                    Boolean   @default(false)
+  logVoiceChannelId                  String?
+  logInvitesEnabled                  Boolean   @default(false)
+  logInvitesChannelId                String?
+  logIgnoredChannelIds               String[]  @default([])
+  logIgnoredRoleIds                  String[]  @default([])
+  logBotsEnabled                     Boolean   @default(false)
   verificationEnabled                Boolean   @default(false)
   verificationRoleId                 String?
   verificationPanelChannelId         String?
@@ -147,6 +170,47 @@ model GuildMembershipEvent {
   @@index([guildId, occurredAt])
 }
 
+model GuildEvent {
+  id        String   @id @default(uuid())
+  guildId   String
+  type      String
+  actorId   String?
+  targetId  String?
+  channelId String?
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt])
+  @@index([guildId, type, createdAt])
+}
+
+model GuildLogEvent {
+  id        String   @id @default(uuid())
+  guildId   String
+  category  String
+  title     String
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt])
+  @@index([guildId, category, createdAt])
+}
+
+model GuildInviteJoin {
+  id         String    @id @default(uuid())
+  guildId    String
+  inviteCode String?
+  inviterId  String?
+  joinerId   String
+  joinedAt   DateTime  @default(now())
+  leftAt     DateTime?
+  fake       Boolean   @default(false)
+
+  @@index([guildId, joinedAt])
+  @@index([guildId, inviterId, joinedAt])
+  @@index([guildId, joinerId, joinedAt])
+}
+
 model Welcome {
   id        String @id @default(uuid())
   guildId   String
@@ -179,6 +243,7 @@ model ModerationCase {
 
   @@unique([guildId, number])
   @@index([guildId, userId, createdAt])
+  @@index([guildId, type, createdAt])
 }
 
 model Warning {

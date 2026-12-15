@@ -32,6 +32,21 @@ type LockdownResult =
     }
   | { ok: false; status: number; message: string };
 
+const LOCKDOWN_CHANGES_PER_HOUR = 5;
+const LOCKDOWN_RATE_WINDOW_MS = 60 * 60 * 1000;
+
+export function lockdownRetryAt(
+  recentChanges: readonly Date[],
+  now = Date.now(),
+) {
+  if (recentChanges.length < LOCKDOWN_CHANGES_PER_HOUR) return null;
+  const oldest = recentChanges.reduce((first, change) =>
+    change < first ? change : first,
+  );
+  const retryAt = oldest.getTime() + LOCKDOWN_RATE_WINDOW_MS;
+  return retryAt > now ? retryAt : null;
+}
+
 async function resolveTargets(guild: Guild, channelIds: string[]) {
   const targets = new Map<string, GuildBasedChannel>();
   const channels = await guild.channels.fetch();
@@ -97,6 +112,28 @@ export async function changeLockdown(
         noticesMissed: 0,
         bypassed: 0,
         caseNumber: null,
+      };
+
+    const now = Date.now();
+    const recentChanges = await prisma.moderationCase.findMany({
+      where: {
+        guildId: guild.id,
+        type: { in: ["lockdown-on", "lockdown-off"] },
+        createdAt: { gte: new Date(now - LOCKDOWN_RATE_WINDOW_MS) },
+      },
+      orderBy: { createdAt: "desc" },
+      take: LOCKDOWN_CHANGES_PER_HOUR,
+      select: { createdAt: true },
+    });
+    const retryAt = lockdownRetryAt(
+      recentChanges.map(({ createdAt }) => createdAt),
+      now,
+    );
+    if (retryAt !== null)
+      return {
+        ok: false,
+        status: 429,
+        message: `This server has reached the lockdown limit of ${LOCKDOWN_CHANGES_PER_HOUR} changes per hour. Try again <t:${Math.ceil(retryAt / 1000)}:R>.`,
       };
 
     const [channels, roles, snapshots] = await Promise.all([

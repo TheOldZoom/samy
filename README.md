@@ -24,6 +24,9 @@ Samy is an open-source Discord bot built for moderation, server management, util
 ## Features
 
 - **Moderation** - ban, kick, mute, jail, warn, purge, lockdown, and moderation cases
+- **Server logs** - configurable per-category Discord log channels
+- **Invite tracking** - join attribution, leave tracking, and invite leaderboards
+- **Analytics** - opt-out guild analytics with configurable retention (365 days by default)
 - **Server Management** - welcome and leave messages, link previews, and server configuration
 - **Message Builder** - create messages, embeds, and Components V2
 - **Utilities** - weather, translation, timezones, unit conversion, colors, and text tools

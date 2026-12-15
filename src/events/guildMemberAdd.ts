@@ -4,11 +4,32 @@ import {
   deliverMemberMessage,
   memberMessageFailureReason,
 } from "@/utils/deliverMemberMessage";
+import { sendServerLog } from "@/libs/ServerLogging";
+import { recordGuildEvent } from "@/libs/Analytics";
+import { trackInviteJoin } from "@/libs/InviteTracking";
 
 export default new Event({
   name: "guildMemberAdd",
 
   async execute(client, member) {
+    const invite = await trackInviteJoin(member.guild, member);
+    await recordGuildEvent({
+      guildId: member.guild.id,
+      type: "member_join",
+      targetId: member.id,
+      metadata: {
+        inviteCode: invite.inviteCode,
+        inviterId: invite.inviterId,
+      },
+    });
+    await sendServerLog(
+      client,
+      member.guild,
+      "members",
+      "Member joined",
+      `**Member:** ${member.user.tag} (<@${member.id}>)\n**Invite:** ${invite.inviteCode ? `\`${invite.inviteCode}\`` : "Could not determine"}${invite.inviterId ? ` · Inviter: <@${invite.inviterId}>` : ""}`,
+      { targetId: member.id, botAction: member.user.bot },
+    );
     const welcomes = await prisma.welcome.findMany({
       where: { guildId: member.guild.id },
     });

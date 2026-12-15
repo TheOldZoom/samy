@@ -23,6 +23,13 @@ import { sendVerificationPanel, updateGuildSettings } from "./guild-settings";
 import { previewMemberMessage } from "./member-message-preview";
 import { publishMessage } from "./publish-message";
 import { listVerificationFlags, reviewVerificationFlag } from "./verification";
+import {
+  guildLogsSettings,
+  guildRecentLogs,
+  guildInviteStats,
+  guildAnalyticsSettings,
+  guildAnalyticsSummary,
+} from "./guild-logs-analytics";
 
 export type GuildAction = {
   guildId: string;
@@ -102,6 +109,47 @@ async function executeForGuild(
   const isAdmin = member.permissions.has(PermissionFlagsBits.Administrator);
   if (action.method === "GET" && action.resource === "guild")
     return okay(await guildData(guild, isAdmin));
+  if (
+    [
+      "logs",
+      "log-activity",
+      "invites",
+      "analytics",
+      "analytics-summary",
+    ].includes(action.resource)
+  ) {
+    if (action.resource === "logs") {
+      if (action.method === "POST") {
+        if (!member.permissions.has(PermissionFlagsBits.ManageChannels))
+          return fail(
+            403,
+            "Manage Channels permission is required to create log channels",
+          );
+        return guildLogsSettings(guild, "POST", body);
+      }
+      if (action.method === "GET" || action.method === "PATCH")
+        return guildLogsSettings(guild, action.method, body);
+      return fail(405, "Method not allowed");
+    }
+    if (action.resource === "log-activity")
+      return action.method === "GET"
+        ? guildRecentLogs(guild.id, body)
+        : fail(405, "Method not allowed");
+    if (action.resource === "invites")
+      return action.method === "GET"
+        ? guildInviteStats(guild.id)
+        : fail(405, "Method not allowed");
+    if (action.resource === "analytics")
+      return guildAnalyticsSettings(
+        guild,
+        action.method === "PATCH" ? "PATCH" : "GET",
+        body,
+      );
+    if (action.resource === "analytics-summary")
+      return action.method === "GET"
+        ? guildAnalyticsSummary(guild, body)
+        : fail(405, "Method not allowed");
+  }
   if (action.method === "GET" && action.resource === "moderation-jobs") {
     const job = getModerationJob(guild.id, str(body.jobId));
     return job ? okay(job) : fail(404, "Moderation job was not found");

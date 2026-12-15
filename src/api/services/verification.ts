@@ -7,6 +7,7 @@ import {
 } from "discord.js";
 import type Client from "@/classes/Client";
 import prisma from "@/libs/Prisma";
+import { recordGuildEvent } from "@/libs/Analytics";
 import {
   fail,
   okay,
@@ -130,6 +131,13 @@ async function assignVerificationRole(
     const member = await guild.members.fetch(userId).catch(() => null);
     if (!member) return "member_missing";
     await member.roles.add(roleId, "Completed website verification");
+    await recordGuildEvent({
+      guildId,
+      type: "role_assigned",
+      actorId: "verification",
+      targetId: userId,
+      metadata: { roleId, flow: "verification" },
+    });
     return "assigned";
   };
   const guild = client.guilds.cache.get(guildId);
@@ -149,6 +157,13 @@ async function assignVerificationRole(
         .catch(() => null);
       if (!member) return "member_missing" as const;
       await member.roles.add(context.roleId, "Completed website verification");
+      await recordGuildEvent({
+        guildId: context.guildId,
+        type: "role_assigned",
+        actorId: "verification",
+        targetId: context.userId,
+        metadata: { roleId: context.roleId, flow: "verification" },
+      });
       return "assigned" as const;
     },
     { shard: shardId, context: { guildId, userId, roleId } },

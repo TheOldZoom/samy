@@ -107,6 +107,8 @@ async function loadGuildData(guild: Guild) {
     config: {
       mentionLinksEnabled: general?.mentionLinksEnabled ?? false,
       publicShowcaseEnabled: general?.publicShowcaseEnabled ?? false,
+      analyticsEnabled: general?.analyticsEnabled ?? true,
+      analyticsRetentionDays: general?.analyticsRetentionDays ?? 365,
       showcase: {
         tags: general?.showcaseTags ?? [],
         description: general?.showcaseDescription ?? null,

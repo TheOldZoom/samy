@@ -31,6 +31,7 @@
 [x] `/timezone` Manage and compare timezones
 [x] `/shorten` Shorten or expand a URL
 [x] `/text` Encode and transform text
+[x] `/invites` View invite stats and the invite leaderboard
 
 [x] `base64` Encode or decode Base64 text
 [x] `hash` Generate a hash from text

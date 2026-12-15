@@ -9,6 +9,7 @@ import prisma from "@/libs/Prisma";
 import { icons } from "@/utils/icons";
 import { Container, Text, v2 } from "@/utils/ui/components";
 import { cacheDiscordUsers } from "@/utils/userCache";
+import { recordGuildEvent } from "@/libs/Analytics";
 
 export const DEFAULT_REASON = "No reason provided.";
 
@@ -71,6 +72,27 @@ export async function createCase({
       "Could not save moderation case profiles",
     );
   });
+  const action = data.type.includes("ban")
+    ? "ban"
+    : data.type.includes("kick")
+      ? "kick"
+      : data.type.includes("mute")
+        ? "mute"
+        : data.type.includes("jail")
+          ? "jail"
+          : data.type.includes("warn")
+            ? "warn"
+            : data.type.includes("purge")
+              ? "purge"
+              : null;
+  if (action)
+    await recordGuildEvent({
+      guildId: data.guildId,
+      type: "moderation_action",
+      actorId: moderator.id,
+      targetId: typeof user === "string" ? user : user.id,
+      metadata: { action, caseId: record.id },
+    });
 
   return record;
 }

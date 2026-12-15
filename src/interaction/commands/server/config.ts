@@ -1,4 +1,4 @@
-import { PermissionFlagsBits } from "discord.js";
+import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 
 import Command, { Subcommand, SubcommandGroup } from "@/classes/Command";
 import leaver from "@/interaction/config/leaver";
@@ -10,6 +10,7 @@ import {
 import prisma from "@/libs/Prisma";
 import { updateShowcase } from "@/api/services/showcase";
 import { invalidateGuildData } from "@/api/services/guild-data";
+import { setupGuildLogChannels } from "@/api/services/guild-logs-analytics";
 import { Container, Text, v2 } from "@/utils/ui/components";
 import {
   imuteConfig,
@@ -74,6 +75,133 @@ const mentionLinks = new SubcommandGroup({
             `Mention-triggered link previews are currently **${enabled ? "enabled" : "disabled"}**.`,
           ),
         );
+      },
+    }),
+  ],
+});
+
+const logs = new SubcommandGroup({
+  name: "logs",
+  description: "Configure server log channels.",
+  subcommands: [
+    new Subcommand({
+      name: "setup",
+      description: "Create or finish setting up all server log channels.",
+      async execute(_client, interaction) {
+        const guild = interaction.guild;
+        if (!guild) return;
+        await interaction.defer(true);
+        const member = await guild.members.fetch({
+          user: interaction.user.id,
+          force: true,
+        });
+        if (
+          !member.permissions.has([
+            PermissionFlagsBits.ManageGuild,
+            PermissionFlagsBits.ManageChannels,
+          ])
+        ) {
+          await interaction.reply(
+            response(
+              "Manage Server and Manage Channels permissions are required.",
+            ),
+          );
+          return;
+        }
+
+        const result = await setupGuildLogChannels(
+          guild,
+          `Server log setup by ${member.user.tag}`,
+        );
+        await interaction.reply(
+          response(
+            result.ok
+              ? `All eight log types are routed in <#${result.categoryId}>. Created ${result.channelsCreated} channel${result.channelsCreated === 1 ? "" : "s"} and reused ${result.channelsReused}. Check the category's visibility before logging sensitive activity.`
+              : result.message,
+          ),
+        );
+      },
+    }),
+    new Subcommand({
+      name: "status",
+      description: "Show server log settings.",
+      async execute(_client, interaction) {
+        if (!interaction.guildId) return;
+        await interaction.defer(true);
+        const config = await prisma.guildConfig.findUnique({
+          where: { guildId: interaction.guildId },
+        });
+        await interaction.reply(
+          response(
+            `Default log channel: ${config?.logDefaultChannelId ? `<#${config.logDefaultChannelId}>` : "Not set"}\nBot messages: ${config?.logBotsEnabled ? "logged" : "ignored"}`,
+          ),
+        );
+      },
+    }),
+    new Subcommand({
+      name: "channel",
+      description: "Set the default server log channel.",
+      options: [
+        {
+          name: "channel",
+          description: "Log channel.",
+          type: ApplicationCommandOptionType.Channel,
+          required: true,
+        },
+      ],
+      async execute(_client, interaction) {
+        if (!interaction.guildId) return;
+        await interaction.defer(true);
+        const channelId = interaction.getOptionValue(
+          "channel",
+          ApplicationCommandOptionType.Channel,
+        )!;
+        await prisma.guildConfig.upsert({
+          where: { guildId: interaction.guildId },
+          create: {
+            guildId: interaction.guildId,
+            logDefaultChannelId: channelId,
+          },
+          update: { logDefaultChannelId: channelId },
+        });
+        await interaction.reply(
+          response(`Default log channel set to <#${channelId}>.`),
+        );
+      },
+    }),
+  ],
+});
+
+const analytics = new SubcommandGroup({
+  name: "analytics",
+  description: "Configure analytics collection.",
+  subcommands: [
+    new Subcommand({
+      name: "enable",
+      description: "Enable analytics collection.",
+      async execute(_client, interaction) {
+        if (!interaction.guildId) return;
+        await interaction.defer(true);
+        await prisma.guildConfig.upsert({
+          where: { guildId: interaction.guildId },
+          create: { guildId: interaction.guildId, analyticsEnabled: true },
+          update: { analyticsEnabled: true },
+        });
+        await interaction.reply(response("Analytics are now enabled."));
+      },
+    }),
+    new Subcommand({
+      name: "disable",
+      description: "Disable analytics collection.",
+      async execute(_client, interaction) {
+        if (!interaction.guildId) return;
+        await interaction.defer(true);
+        await prisma.guildConfig.upsert({
+          where: { guildId: interaction.guildId },
+          create: { guildId: interaction.guildId, analyticsEnabled: false },
+          update: { analyticsEnabled: false },
+        });
+        await interaction.reply(response("Analytics are now disabled."));
       },
     }),
   ],
@@ -196,6 +324,8 @@ export default new Command({
     }),
     mentionLinks,
     showcase,
+    logs,
+    analytics,
     verification,
     imuteConfig,
     rmuteConfig,

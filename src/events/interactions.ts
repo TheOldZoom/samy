@@ -2,11 +2,27 @@ import { Events } from "discord.js";
 
 import Event from "@/classes/Event";
 import { routeInteraction } from "@/interaction/Router";
+import { recordGuildEvent } from "@/libs/Analytics";
 
 export default new Event({
   name: Events.InteractionCreate,
 
   execute: async (client, interaction) => {
-    await routeInteraction(client, interaction);
+    let success = true;
+    try {
+      await routeInteraction(client, interaction);
+    } catch (error) {
+      success = false;
+      throw error;
+    } finally {
+      if (interaction.guildId && "commandName" in interaction) {
+        await recordGuildEvent({
+          guildId: interaction.guildId,
+          type: "command_used",
+          actorId: interaction.user.id,
+          metadata: { command: interaction.commandName, success },
+        }).catch(() => null);
+      }
+    }
   },
 });
