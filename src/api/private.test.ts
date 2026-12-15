@@ -14,7 +14,7 @@ const guildId = "123456789012345678";
 const userId = "234567890123456789";
 
 describe("private website API", () => {
-  test("rejects requests without the shared secret", async () => {
+  test("rejects requests without the shared secret when one is configured", async () => {
     process.env.WEBSITE_API_SECRET = secret;
     const response = await createWebsiteApi(
       {} as Client,
@@ -26,6 +26,28 @@ describe("private website API", () => {
       }),
     );
     expect(response.status).toBe(401);
+  });
+
+  test("allows private requests without a shared secret when none is configured", async () => {
+    const previousSecret = process.env.WEBSITE_API_SECRET;
+    delete process.env.WEBSITE_API_SECRET;
+    try {
+      const response = await createWebsiteApi(
+        {} as Client,
+        "http://localhost",
+      ).request(
+        new Request("http://localhost/internal/v1/messages/preview", {
+          method: "POST",
+          body: JSON.stringify({
+            script: "{embed}$v{title: Hello}$v{description: World}",
+          }),
+        }),
+      );
+      expect(response.status).toBe(200);
+    } finally {
+      if (previousSecret === undefined) delete process.env.WEBSITE_API_SECRET;
+      else process.env.WEBSITE_API_SECRET = previousSecret;
+    }
   });
 
   test("validates a script through Samy's compiler", async () => {
