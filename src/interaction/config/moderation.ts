@@ -69,7 +69,7 @@ export async function ensureJailPermissions(
   }
 }
 
-async function muteRole(
+export async function muteRole(
   guild: Guild,
   kind: "imute" | "rmute",
   chosen?: string,

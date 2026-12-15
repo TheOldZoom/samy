@@ -56,8 +56,8 @@ export default new Command({
     const record = await createCase({
       guildId: interaction.guild.id,
       type: "unmute",
-      userId,
-      moderatorId: interaction.user.id,
+      user: member.user,
+      moderator: interaction.user,
       reason,
     });
     await notify(

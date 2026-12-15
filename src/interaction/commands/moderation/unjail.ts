@@ -76,16 +76,16 @@ export default new Command({
         where: { guildId: interaction.guild!.id, userId },
       });
     });
-    const record = await createCase({
-      guildId: interaction.guild.id,
-      type: "unjail",
-      userId,
-      moderatorId: interaction.user.id,
-      reason,
-    });
     const user =
       member?.user ??
       (await interaction.client.users.fetch(userId).catch(() => null));
+    const record = await createCase({
+      guildId: interaction.guild.id,
+      type: "unjail",
+      user: user ?? userId,
+      moderator: interaction.user,
+      reason,
+    });
     if (user)
       await notify(user, interaction.guild, "unjail", reason, record.number);
     await interaction.reply(
