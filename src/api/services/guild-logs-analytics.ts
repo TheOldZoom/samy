@@ -29,12 +29,16 @@ const categories = {
 
 type LogCategory = keyof typeof categories;
 
+const MAX_ANALYTICS_DAYS = 1095;
+const DEFAULT_ANALYTICS_DAYS = 365;
+const DAY_MS = 86_400_000;
+
 export function isValidAnalyticsRetentionDays(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isInteger(value) &&
     value >= 1 &&
-    value <= 1095
+    value <= MAX_ANALYTICS_DAYS
   );
 }
 
@@ -433,7 +437,7 @@ export async function guildAnalyticsSettings(
     });
     return okay({
       enabled: config?.analyticsEnabled ?? true,
-      retentionDays: config?.analyticsRetentionDays ?? 365,
+      retentionDays: config?.analyticsRetentionDays ?? DEFAULT_ANALYTICS_DAYS,
       fakeJoinWindowMinutes: config?.fakeJoinWindowMinutes ?? 10,
     });
   }
@@ -477,93 +481,193 @@ export async function guildAnalyticsSettings(
   return guildAnalyticsSettings(guild, "GET", body);
 }
 
+type ActivityCounts = {
+  joins: number;
+  leaves: number;
+  messages: number;
+  deletedMessages: number;
+  voiceJoins: number;
+  voiceSeconds: number;
+  commands: number;
+  inviteJoins: number;
+  moderationActions: number;
+  verifications: number;
+};
+
+type ActivityRow = ActivityCounts & {
+  date: string | null;
+  messageAuthors: number;
+};
+
+type RankingRow = {
+  kind: "text" | "voice" | "command" | "invite";
+  key: string;
+  count: number;
+};
+
+const noActivity: ActivityCounts = {
+  joins: 0,
+  leaves: 0,
+  messages: 0,
+  deletedMessages: 0,
+  voiceJoins: 0,
+  voiceSeconds: 0,
+  commands: 0,
+  inviteJoins: 0,
+  moderationActions: 0,
+  verifications: 0,
+};
+
 export async function guildAnalyticsSummary(
   guild: Guild,
   body: Body,
 ): Promise<Result> {
   const range = str(body.range || "7d");
-  if (!["7d", "30d", "90d"].includes(range))
-    return fail(400, "Range must be 7d, 30d, or 90d");
+  const requestedDays = /^([1-9]\d{0,3})d$/.exec(range)?.[1];
+  if (range !== "all" && !isValidAnalyticsRetentionDays(Number(requestedDays)))
+    return fail(400, "Range must be between 1d and 1095d, or all");
+
   const config = await prisma.guildConfig.findUnique({
     where: { guildId: guild.id },
-    select: { analyticsEnabled: true },
+    select: { analyticsEnabled: true, analyticsRetentionDays: true },
   });
+  const retentionDays = isValidAnalyticsRetentionDays(
+    config?.analyticsRetentionDays,
+  )
+    ? config.analyticsRetentionDays
+    : DEFAULT_ANALYTICS_DAYS;
+  const days =
+    range === "all"
+      ? retentionDays
+      : Math.min(Number(requestedDays), retentionDays);
+  const now = new Date();
+  const today = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  const from = new Date(today - (days - 1) * DAY_MS);
+  const endDate = now.toISOString().slice(0, 10);
+  const window = {
+    range,
+    days,
+    retentionDays,
+    fromDate: from.toISOString().slice(0, 10),
+    endDate,
+  };
   if (config?.analyticsEnabled === false)
     return okay({
+      ...window,
       enabled: false,
-      range,
+      firstRecordedDate: null,
+      totals: { ...noActivity, messageAuthors: 0 },
       joins: [],
       leaves: [],
       netGrowth: [],
       messagesPerDay: [],
       voiceHoursPerDay: [],
+      activity: [],
       topChannels: [],
+      topVoiceChannels: [],
       topCommands: [],
       topInviters: [],
     });
 
-  const days = range === "7d" ? 7 : range === "30d" ? 30 : 90;
-  const from = new Date(Date.now() - days * 86_400_000);
-  const events = await prisma.guildEvent.findMany({
-    where: { guildId: guild.id, createdAt: { gte: from } },
-    orderBy: { createdAt: "asc" },
-  });
-  const daily = new Map<
-    string,
-    {
-      date: string;
-      joins: number;
-      leaves: number;
-      messages: number;
-      voiceSeconds: number;
-    }
-  >();
-  const channels = new Map<string, number>();
-  const commands = new Map<string, number>();
-  const inviters = new Map<string, number>();
-  for (let i = 0; i < days; i++) {
-    const date = new Date(from.getTime() + i * 86_400_000)
+  // GuildEvent timestamps are stored in UTC. Group in Postgres so long ranges
+  // return a bounded set of dated rows and rankings.
+  const [activity, rankings] = await Promise.all([
+    prisma.$queryRaw<ActivityRow[]>`
+      SELECT
+        "createdAt"::date::text AS date,
+        COUNT(*) FILTER (WHERE type = 'member_join')::float8 AS joins,
+        COUNT(*) FILTER (WHERE type = 'member_leave')::float8 AS leaves,
+        COALESCE(SUM(CASE WHEN metadata->>'count' ~ '^[0-9]{1,12}$'
+          THEN (metadata->>'count')::float8 ELSE 1 END)
+          FILTER (WHERE type = 'message_create'), 0) AS messages,
+        COALESCE(SUM(CASE WHEN metadata->>'count' ~ '^[0-9]{1,12}$'
+          THEN (metadata->>'count')::float8 ELSE 1 END)
+          FILTER (WHERE type = 'message_delete'), 0) AS "deletedMessages",
+        COUNT(*) FILTER (WHERE type = 'voice_join')::float8 AS "voiceJoins",
+        COALESCE(SUM(CASE WHEN metadata->>'durationSeconds' ~ '^[0-9]{1,12}([.][0-9]+)?$'
+          THEN (metadata->>'durationSeconds')::float8 ELSE 0 END)
+          FILTER (WHERE type = 'voice_leave'), 0) AS "voiceSeconds",
+        COUNT(*) FILTER (WHERE type = 'command_used')::float8 AS commands,
+        COUNT(*) FILTER (WHERE type = 'invite_use')::float8 AS "inviteJoins",
+        COUNT(*) FILTER (WHERE type = 'moderation_action')::float8 AS "moderationActions",
+        COUNT(*) FILTER (WHERE type = 'role_assigned' AND metadata->>'flow' = 'verification')::float8 AS verifications,
+        COUNT(DISTINCT "actorId") FILTER (WHERE type = 'message_create')::float8 AS "messageAuthors"
+      FROM "GuildEvent"
+      WHERE "guildId" = ${guild.id} AND "createdAt" >= ${from} AND "createdAt" <= ${now}
+        AND type IN ('member_join', 'member_leave', 'message_create', 'message_delete', 'voice_join',
+          'voice_leave', 'command_used', 'invite_use', 'moderation_action', 'role_assigned')
+      GROUP BY GROUPING SETS (("createdAt"::date), ())
+      ORDER BY "createdAt"::date ASC NULLS LAST
+    `,
+    prisma.$queryRaw<RankingRow[]>`
+      WITH events AS (
+        SELECT
+          CASE type
+            WHEN 'message_create' THEN 'text'
+            WHEN 'voice_leave' THEN 'voice'
+            WHEN 'command_used' THEN 'command'
+            WHEN 'invite_use' THEN 'invite'
+          END AS kind,
+          CASE type
+            WHEN 'command_used' THEN COALESCE(NULLIF(metadata->>'command', ''), 'unknown')
+            WHEN 'invite_use' THEN "actorId"
+            ELSE "channelId"
+          END AS key,
+          CASE
+            WHEN type = 'message_create' AND metadata->>'count' ~ '^[0-9]{1,12}$'
+              THEN (metadata->>'count')::float8
+            WHEN type = 'voice_leave' THEN
+              CASE WHEN metadata->>'durationSeconds' ~ '^[0-9]{1,12}([.][0-9]+)?$'
+                THEN (metadata->>'durationSeconds')::float8 ELSE 0 END
+            ELSE 1
+          END AS amount
+        FROM "GuildEvent"
+        WHERE "guildId" = ${guild.id} AND "createdAt" >= ${from} AND "createdAt" <= ${now}
+          AND type IN ('message_create', 'voice_leave', 'command_used', 'invite_use')
+      ),
+      ranked AS (
+        SELECT kind, key, SUM(amount) AS count,
+          ROW_NUMBER() OVER (PARTITION BY kind ORDER BY SUM(amount) DESC, key) AS rank
+        FROM events
+        WHERE key IS NOT NULL AND amount > 0
+        GROUP BY kind, key
+      )
+      SELECT kind, key, count FROM ranked WHERE rank <= 10 ORDER BY kind, rank
+    `,
+  ]);
+
+  const { date: _date, ...totals } = activity.find(
+    (row) => row.date === null,
+  ) ?? {
+    ...noActivity,
+    date: null,
+    messageAuthors: 0,
+  };
+  const dated = new Map(
+    activity.flatMap((row) => (row.date ? [[row.date, row] as const] : [])),
+  );
+  let net = 0;
+  const rows = Array.from({ length: days }, (_, index) => {
+    const date = new Date(from.getTime() + index * DAY_MS)
       .toISOString()
       .slice(0, 10);
-    daily.set(date, {
-      date,
-      joins: 0,
-      leaves: 0,
-      messages: 0,
-      voiceSeconds: 0,
-    });
-  }
-  for (const event of events) {
-    const date = event.createdAt.toISOString().slice(0, 10);
-    const row = daily.get(date);
-    if (!row) continue;
-    if (event.type === "member_join") row.joins++;
-    if (event.type === "member_leave") row.leaves++;
-    if (event.type === "message_create")
-      row.messages += Number((event.metadata as any)?.count ?? 1);
-    if (event.type === "voice_leave")
-      row.voiceSeconds += Number((event.metadata as any)?.durationSeconds ?? 0);
-    if (event.type === "message_create" && event.channelId)
-      channels.set(event.channelId, (channels.get(event.channelId) ?? 0) + 1);
-    if (event.type === "command_used") {
-      const command = String((event.metadata as any)?.command ?? "unknown");
-      commands.set(command, (commands.get(command) ?? 0) + 1);
-    }
-    if (event.type === "invite_use" && event.actorId)
-      inviters.set(event.actorId, (inviters.get(event.actorId) ?? 0) + 1);
-  }
-  const rows = [...daily.values()];
-  let net = 0;
-  const netGrowth = rows.map((row) => {
+    const row = dated.get(date) ?? noActivity;
     net += row.joins - row.leaves;
-    return { date: row.date, value: net };
+    return { ...row, date, net };
   });
+  const channelName = (id: string) => guild.channels.cache.get(id)?.name;
   return okay({
+    ...window,
     enabled: true,
-    range,
+    firstRecordedDate: dated.keys().next().value ?? null,
+    totals,
     joins: rows.map(({ date, joins }) => ({ date, value: joins })),
     leaves: rows.map(({ date, leaves }) => ({ date, value: leaves })),
-    netGrowth,
+    netGrowth: rows.map(({ date, net }) => ({ date, value: net })),
     messagesPerDay: rows.map(({ date, messages }) => ({
       date,
       value: messages,
@@ -572,17 +676,53 @@ export async function guildAnalyticsSummary(
       date,
       value: Number((voiceSeconds / 3600).toFixed(2)),
     })),
-    topChannels: [...channels.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([channelId, count]) => ({ channelId, count })),
-    topCommands: [...commands.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([command, count]) => ({ command, count })),
-    topInviters: [...inviters.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([userId, count]) => ({ userId, count })),
+    activity: rows.map(
+      ({
+        date,
+        deletedMessages,
+        voiceJoins,
+        voiceSeconds,
+        commands,
+        inviteJoins,
+        moderationActions,
+        verifications,
+      }) => ({
+        date,
+        deletedMessages,
+        voiceJoins,
+        voiceSeconds,
+        commands,
+        inviteJoins,
+        moderationActions,
+        verifications,
+      }),
+    ),
+    topChannels: rankings
+      .filter(({ kind }) => kind === "text")
+      .map(({ key, count }) => ({
+        channelId: key,
+        channelName: channelName(key),
+        count,
+      })),
+    topVoiceChannels: rankings
+      .filter(({ kind }) => kind === "voice")
+      .map(({ key, count }) => ({
+        channelId: key,
+        channelName: channelName(key),
+        seconds: count,
+      })),
+    topCommands: rankings
+      .filter(({ kind }) => kind === "command")
+      .map(({ key, count }) => ({
+        command: key,
+        count,
+      })),
+    topInviters: rankings
+      .filter(({ kind }) => kind === "invite")
+      .map(({ key, count }) => ({
+        userId: key,
+        displayName: guild.members.cache.get(key)?.displayName,
+        count,
+      })),
   });
 }

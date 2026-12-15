@@ -55,7 +55,7 @@ The guild dashboard resources also include:
 | `GET`                  | `/internal/v1/guilds/:guildId/log-activity?page=&limit=&category=` | Read paginated recent log entries                                           |
 | `GET`                  | `/internal/v1/guilds/:guildId/invites`                             | Read the invite leaderboard and recent joins                                |
 | `GET`, `PATCH`         | `/internal/v1/guilds/:guildId/analytics`                           | Read or update analytics enablement and retention (365 days by default)     |
-| `GET`                  | `/internal/v1/guilds/:guildId/analytics-summary?range=7d           | 30d                                                                         | 90d` | Read aggregate analytics for the selected range |
+| `GET`                  | `/internal/v1/guilds/:guildId/analytics-summary?range=7d`         | Read analytics for 1–1,095 UTC calendar days, or use `range=all` for the configured retention period. The range includes today and is capped at the server’s retention setting. |
 
 Every guild route rechecks the requesting Discord member's Manage Server permission.
 Log-channel setup also requires Manage Channels for the requester and Samy.
