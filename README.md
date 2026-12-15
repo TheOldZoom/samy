@@ -60,6 +60,8 @@ For the full command list, visit the [Samy command documentation](https://samy.z
 
 The public website API, opt-in server showcase, and deployment settings are documented in [docs/website-api.md](docs/website-api.md).
 
+`WEBSITE_API_SECRET` is optional. When unset, private website API routes accept requests without a key, so keep the API bound to loopback or a trusted private network. When enabled, set the same random secret (at least 24 characters) as `BOT_API_SECRET` on the website.
+
 For information about building embeds and Components V2 messages, see the [scripting guide](docs/scripting.md).
 
 ## Contributing

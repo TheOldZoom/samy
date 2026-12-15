@@ -13,6 +13,7 @@ services:
       WEBSITE_API_HOST: 0.0.0.0
       WEBSITE_API_PORT: ${WEBSITE_API_PORT:-8787}
       WEBSITE_ORIGIN: ${WEBSITE_ORIGIN:-https://samy.zoomhub.xyz}
+      WEBSITE_API_SECRET: ${WEBSITE_API_SECRET:-}
     ports:
       - "127.0.0.1:${WEBSITE_API_PORT:-8787}:${WEBSITE_API_PORT:-8787}"
     depends_on:

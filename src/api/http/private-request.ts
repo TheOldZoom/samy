@@ -5,9 +5,14 @@ export function authorizePrivateRequest(
   request: Request,
 ): Response | undefined {
   const secret = process.env.WEBSITE_API_SECRET;
-  if (!secret || secret.length < 24)
+  if (!secret) return;
+  if (secret.length < 24)
     return Response.json(
-      { error: { message: "Private API is not configured" } },
+      {
+        error: {
+          message: "Private API secret must contain at least 24 characters",
+        },
+      },
       { status: 503 },
     );
   const token =
