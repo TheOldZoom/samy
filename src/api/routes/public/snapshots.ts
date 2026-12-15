@@ -13,12 +13,14 @@ export async function snapshotRoute(
   refresh: ReturnType<typeof createSnapshotReader>,
   headers: Record<string, string>,
 ) {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   const data = await Promise.race([
     refresh(),
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("Request timeout")), 5000),
-    ),
+    new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("Request timeout")), 5000);
+    }),
   ]);
+  if (timeout) clearTimeout(timeout);
   return publicJson(
     { data: data[key], updatedAt: data.updatedAt },
     200,

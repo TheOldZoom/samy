@@ -93,7 +93,7 @@ export function createPublicRoutes(client: Client, origin: string) {
       headers: { ...c.var.cors, "Cache-Control": "no-store" },
     });
   });
-  app.all("*", (c) =>
+  app.notFound((c) =>
     publicJson(
       { error: { code: "not_found", message: "Endpoint not found" } },
       404,

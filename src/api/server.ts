@@ -1,11 +1,36 @@
 import { Hono } from "hono";
 import { serve, type HttpBindings } from "@hono/node-server";
+import { getConnInfo } from "@hono/node-server/conninfo";
 import type Client from "@/classes/Client";
 import { createPrivateRoutes } from "./routes/private";
 import { createPublicRoutes } from "./routes/public";
 
 export function createWebsiteApi(client: Client, origin: string) {
-  return new Hono<{ Bindings: HttpBindings }>()
+  const app = new Hono<{ Bindings: HttpBindings }>();
+  app.use("*", async (context, next) => {
+    const startedAt = performance.now();
+    await next();
+    const url = new URL(context.req.url);
+    const status = context.res.status;
+    const remoteAddress = context.env
+      ? getConnInfo(context).remote.address
+      : undefined;
+    const data = {
+      method: context.req.method,
+      path: url.pathname,
+      status,
+      durationMs: Math.round(performance.now() - startedAt),
+      remoteAddress,
+    };
+    if (status >= 500) {
+      client.logger?.error(data, "Website API request completed");
+    } else if (status >= 400) {
+      client.logger?.warn(data, "Website API request completed");
+    } else {
+      client.logger?.debug(data, "Website API request completed");
+    }
+  });
+  return app
     .route("/internal/v1", createPrivateRoutes(client))
     .route("/", createPublicRoutes(client, origin));
 }

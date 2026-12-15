@@ -23,13 +23,8 @@ export function createPrivateRoutes(client: Client) {
   const app = new Hono<{ Variables: { body: Body } }>();
   app.onError((error, c) => {
     client.logger.error({ err: error }, "Private website API failed");
-    return c.json(
-      { error: { message: "Samy's service is unavailable" } },
-      503,
-      {
-        "Cache-Control": "private, no-store",
-      },
-    );
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ error: { message: "Samy's service is unavailable" } }, 503);
   });
   app.use("*", async (c, next) => {
     const unauthorized = authorizePrivateRequest(c.req.raw);
