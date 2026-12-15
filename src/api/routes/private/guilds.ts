@@ -24,9 +24,16 @@ export async function guildRoute(
       { error: { message: "User ID required" } },
       { status: 400 },
     );
-  if (request.method === "GET" && resource === "cases") {
+  if (
+    request.method === "GET" &&
+    ["cases", "warnings", "notes"].includes(resource)
+  ) {
     const query = new URL(request.url).searchParams;
-    body = { q: query.get("q"), before: query.get("before") };
+    body = {
+      q: query.get("q"),
+      before: query.get("before"),
+      page: query.get("page"),
+    };
   }
   const action: GuildAction = {
     guildId,

@@ -11,6 +11,11 @@ import {
   type Body,
 } from "../http/private-response";
 import { guildInstallations } from "../services/guild-installations";
+import {
+  discordUserGuilds,
+  exchangeDiscordCode,
+} from "../services/discord-website";
+import { userSettings } from "../services/user-settings";
 import { guildRoute } from "./private/guilds";
 import { messagePreviewRoute } from "./private/message-preview";
 
@@ -42,11 +47,36 @@ export function createPrivateRoutes(client: Client) {
     c.res.headers.set("Cache-Control", "private, no-store");
   });
   app.post("/messages/preview", (c) => messagePreviewRoute(c.var.body));
+  app.post("/auth/discord/exchange", async (c) => {
+    if (!process.env.WEBSITE_API_SECRET)
+      return privateJson(
+        fail(503, "Discord sign-in requires private API authentication"),
+      );
+    return privateJson(await exchangeDiscordCode(c.var.body));
+  });
+  app.post("/users/guilds", async (c) => {
+    if (!process.env.WEBSITE_API_SECRET)
+      return privateJson(
+        fail(503, "Discord server access requires private API authentication"),
+      );
+    return privateJson(
+      await discordUserGuilds(c.req.header("x-samy-user-id") ?? "", c.var.body),
+    );
+  });
   app.post("/guilds/installations", async (c) =>
     privateJson(
       await guildInstallations(
         client,
         c.req.header("x-samy-user-id") ?? "",
+        c.var.body,
+      ),
+    ),
+  );
+  app.all("/users/settings", async (c) =>
+    privateJson(
+      await userSettings(
+        c.req.header("x-samy-user-id") ?? "",
+        c.req.method,
         c.var.body,
       ),
     ),

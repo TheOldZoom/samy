@@ -18,6 +18,7 @@ async function loadGuildData(guild: Guild) {
     leave,
     lockdownChannels,
     lockdownRoles,
+    lockdown,
   ] = await Promise.all([
     guild.channels.fetch(),
     guild.roles.fetch(),
@@ -28,6 +29,7 @@ async function loadGuildData(guild: Guild) {
     prisma.leave.findMany({ where: { guildId: guild.id } }),
     prisma.lockdownChannel.findMany({ where: { guildId: guild.id } }),
     prisma.lockdownRole.findMany({ where: { guildId: guild.id } }),
+    prisma.lockdown.findUnique({ where: { guildId: guild.id } }),
   ]);
   const botCanManageRoles = bot.permissions.has(
     PermissionFlagsBits.ManageRoles,
@@ -136,6 +138,7 @@ async function loadGuildData(guild: Guild) {
         .map((x) => x.channelId)
         .filter((id) => channels.get(id)?.type === ChannelType.GuildCategory),
       lockdownRoles: lockdownRoles.map((x) => x.roleId),
+      lockdownActive: lockdown?.active ?? false,
     },
   };
 }

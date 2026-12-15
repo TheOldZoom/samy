@@ -6,6 +6,25 @@ import { fail, okay, snowflake, type Body } from "../http/private-response";
 function inspectShard(client: DiscordClient, ids: string[]) {
   return {
     installed: ids.filter((id) => client.guilds.cache.has(id)),
+    guilds: Object.fromEntries(
+      ids.flatMap((id) => {
+        const guild = client.guilds.cache.get(id);
+        if (!guild) return [];
+        return [
+          [
+            id,
+            {
+              banner:
+                typeof guild.bannerURL === "function"
+                  ? guild.bannerURL({ size: 512 })
+                  : null,
+              memberCount:
+                typeof guild.memberCount === "number" ? guild.memberCount : 0,
+            },
+          ],
+        ];
+      }),
+    ),
     complete:
       client.isReady() &&
       [...client.ws.shards.values()].every((shard) => shard.status === 0),
@@ -52,12 +71,24 @@ export async function guildInstallations(
   const installed = new Set(
     [local, ...parts].flatMap((part) => part?.installed ?? []),
   );
+  const guildDetails = Object.assign(
+    {},
+    ...[local, ...parts].map((part) => part?.guilds ?? {}),
+  ) as Record<string, { banner: string | null; memberCount: number }>;
   const complete = parts.length > 0 && parts.every((part) => part?.complete);
   return okay(
     Object.fromEntries(
       ids.map((id) => [
         id,
-        installed.has(id) ? "installed" : complete ? "uninstalled" : "unknown",
+        {
+          installation: installed.has(id)
+            ? "installed"
+            : complete
+              ? "uninstalled"
+              : "unknown",
+          banner: guildDetails[id]?.banner ?? null,
+          memberCount: guildDetails[id]?.memberCount ?? null,
+        },
       ]),
     ),
   );

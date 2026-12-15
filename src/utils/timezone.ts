@@ -1,4 +1,6 @@
-const TIME_ZONES = ["UTC", ...Intl.supportedValuesOf("timeZone")];
+export const TIME_ZONES = [
+  ...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")]),
+];
 const timeZoneByName = new Map(
   TIME_ZONES.map((timeZone) => [timeZone.toLowerCase(), timeZone]),
 );

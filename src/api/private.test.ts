@@ -6,6 +6,7 @@ import {
 } from "discord.js";
 import Client from "@/classes/Client";
 import { buildScriptMessage } from "@/libs/scripting";
+import { TIME_ZONES } from "@/utils/timezone";
 import { createWebsiteApi } from "./server";
 import { executeGuildAction } from "./services/guild-action";
 
@@ -14,6 +15,258 @@ const guildId = "123456789012345678";
 const userId = "234567890123456789";
 
 describe("private website API", () => {
+  test("requires a shared secret for Discord proxy endpoints", async () => {
+    const previousSecret = process.env.WEBSITE_API_SECRET;
+    delete process.env.WEBSITE_API_SECRET;
+    try {
+      const response = await createWebsiteApi(
+        {} as Client,
+        "http://localhost",
+      ).request(
+        new Request("http://localhost/internal/v1/users/guilds", {
+          method: "POST",
+          body: JSON.stringify({ accessToken: "user-token" }),
+        }),
+      );
+      expect(response.status).toBe(503);
+    } finally {
+      if (previousSecret === undefined) delete process.env.WEBSITE_API_SECRET;
+      else process.env.WEBSITE_API_SECRET = previousSecret;
+    }
+  });
+
+  test("exchanges Discord login codes and loads identity in the bot API", async () => {
+    const previous = {
+      apiSecret: process.env.WEBSITE_API_SECRET,
+      clientId: process.env.DISCORD_CLIENT_ID,
+      clientSecret: process.env.DISCORD_CLIENT_SECRET,
+    };
+    process.env.WEBSITE_API_SECRET = secret;
+    process.env.DISCORD_CLIENT_ID = "discord-app-id";
+    process.env.DISCORD_CLIENT_SECRET = "discord-app-secret";
+    const discordFetch = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            access_token: "oauth-access-token",
+            expires_in: 3600,
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: userId,
+            username: "Sam",
+            avatar: "avatar-hash",
+          }),
+          { status: 200 },
+        ),
+      );
+    try {
+      const response = await createWebsiteApi(
+        {} as Client,
+        "http://localhost",
+      ).request("http://localhost/internal/v1/auth/discord/exchange", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}` },
+        body: JSON.stringify({
+          code: "single-use-code",
+          redirectUri: "http://localhost:3000/api/auth/callback",
+        }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        data: {
+          user: { id: userId, username: "Sam", avatar: "avatar-hash" },
+          accessToken: "oauth-access-token",
+          expiresIn: 3600,
+        },
+      });
+      expect(discordFetch).toHaveBeenCalledTimes(2);
+      expect(discordFetch.mock.calls[0]?.[0]).toBe(
+        "https://discord.com/api/v10/oauth2/token",
+      );
+      expect(discordFetch.mock.calls[1]?.[0]).toBe(
+        "https://discord.com/api/v10/users/@me",
+      );
+
+      const invalidRedirect = await createWebsiteApi(
+        {} as Client,
+        "http://localhost",
+      ).request("http://localhost/internal/v1/auth/discord/exchange", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}` },
+        body: JSON.stringify({
+          code: "single-use-code",
+          redirectUri: "https://attacker.example/api/auth/callback",
+        }),
+      });
+      expect(invalidRedirect.status).toBe(400);
+      expect(discordFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      discordFetch.mockRestore();
+      if (previous.apiSecret === undefined)
+        delete process.env.WEBSITE_API_SECRET;
+      else process.env.WEBSITE_API_SECRET = previous.apiSecret;
+      if (previous.clientId === undefined) delete process.env.DISCORD_CLIENT_ID;
+      else process.env.DISCORD_CLIENT_ID = previous.clientId;
+      if (previous.clientSecret === undefined)
+        delete process.env.DISCORD_CLIENT_SECRET;
+      else process.env.DISCORD_CLIENT_SECRET = previous.clientSecret;
+    }
+  });
+
+  test("loads manageable Discord servers inside the bot API", async () => {
+    const previousSecret = process.env.WEBSITE_API_SECRET;
+    process.env.WEBSITE_API_SECRET = secret;
+    const discordFetch = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify([
+          {
+            id: guildId,
+            name: "Managed server",
+            icon: "icon-hash",
+            banner: "banner-hash",
+            approximate_member_count: 120,
+            permissions: "32",
+            owner: false,
+          },
+          {
+            id: "345678901234567890",
+            name: "No access",
+            icon: null,
+            permissions: "0",
+            owner: false,
+          },
+          {
+            id: "456789012345678901",
+            name: "Owned server",
+            icon: null,
+            permissions: "0",
+            owner: true,
+          },
+        ]),
+        { status: 200 },
+      ),
+    );
+    try {
+      const response = await createWebsiteApi(
+        {} as Client,
+        "http://localhost",
+      ).request("http://localhost/internal/v1/users/guilds", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          "X-Samy-User-Id": userId,
+        },
+        body: JSON.stringify({ accessToken: "oauth-access-token" }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        data: {
+          guilds: [
+            {
+              id: guildId,
+              name: "Managed server",
+              icon: "icon-hash",
+              banner: "banner-hash",
+              approximate_member_count: 120,
+              permissions: "32",
+              owner: false,
+            },
+            {
+              id: "456789012345678901",
+              name: "Owned server",
+              icon: null,
+              banner: null,
+              permissions: "0",
+              owner: true,
+            },
+          ],
+        },
+      });
+      expect(discordFetch).toHaveBeenCalledTimes(1);
+      expect(discordFetch.mock.calls[0]?.[0]).toBe(
+        "https://discord.com/api/v10/users/@me/guilds?limit=200&with_counts=true",
+      );
+      expect(discordFetch.mock.calls[0]?.[1]?.headers).toEqual({
+        Authorization: "Bearer oauth-access-token",
+      });
+    } finally {
+      discordFetch.mockRestore();
+      if (previousSecret === undefined) delete process.env.WEBSITE_API_SECRET;
+      else process.env.WEBSITE_API_SECRET = previousSecret;
+    }
+  });
+
+  test("caches each Discord server list for five minutes", async () => {
+    const previousSecret = process.env.WEBSITE_API_SECRET;
+    process.env.WEBSITE_API_SECRET = secret;
+    const cacheUserId = "567890123456789012";
+    const now = Date.now();
+    const clock = spyOn(Date, "now").mockReturnValue(now);
+    const discordFetch = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([
+            {
+              id: guildId,
+              name: "Managed server",
+              icon: null,
+              permissions: "32",
+              owner: false,
+            },
+          ]),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([
+            {
+              id: guildId,
+              name: "Managed server",
+              icon: null,
+              permissions: "32",
+              owner: false,
+            },
+          ]),
+          { status: 200 },
+        ),
+      );
+    const app = createWebsiteApi({} as Client, "http://localhost");
+    const lookup = (accessToken: string) =>
+      app.request("http://localhost/internal/v1/users/guilds", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          "X-Samy-User-Id": cacheUserId,
+        },
+        body: JSON.stringify({ accessToken }),
+      });
+
+    try {
+      expect((await lookup("first-login-token")).status).toBe(200);
+      expect((await lookup("second-login-token")).status).toBe(200);
+      expect(discordFetch).toHaveBeenCalledTimes(1);
+
+      clock.mockReturnValue(now + 5 * 60 * 1000 + 1);
+      expect((await lookup("second-login-token")).status).toBe(200);
+      expect(discordFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      discordFetch.mockRestore();
+      clock.mockRestore();
+      if (previousSecret === undefined) delete process.env.WEBSITE_API_SECRET;
+      else process.env.WEBSITE_API_SECRET = previousSecret;
+    }
+  });
+
+  test("provides unique timezone options", () => {
+    expect(new Set(TIME_ZONES).size).toBe(TIME_ZONES.length);
+  });
+
   test("rejects requests without the shared secret when one is configured", async () => {
     process.env.WEBSITE_API_SECRET = secret;
     const response = await createWebsiteApi(
@@ -166,7 +419,52 @@ describe("private website API", () => {
     expect(response?.status).toBe(403);
   });
 
-  test("rechecks both Discord permissions for case reads", async () => {
+  test("requires Administrator for dashboard lockdown actions", async () => {
+    const guild = {
+      members: {
+        fetch: async () => ({
+          permissions: new PermissionsBitField(PermissionFlagsBits.ManageGuild),
+        }),
+      },
+    };
+    const client = {
+      guilds: { cache: new Map([[guildId, guild]]) },
+    } as unknown as Client;
+    const response = await executeGuildAction(client, {
+      guildId,
+      userId,
+      method: "POST",
+      resource: "lockdown",
+      body: { active: true },
+    });
+    expect(response?.status).toBe(403);
+    expect(response?.error?.message).toBe(
+      "Administrator permission is required to change server lockdown",
+    );
+  });
+
+  test("rejects invalid timezone updates", async () => {
+    process.env.WEBSITE_API_SECRET = secret;
+    const response = await createWebsiteApi(
+      {} as Client,
+      "http://localhost",
+    ).request(
+      new Request("http://localhost/internal/v1/users/settings", {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          "X-Samy-User-Id": userId,
+        },
+        body: JSON.stringify({ timezone: "Not/A_Timezone" }),
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: { message: "Choose a valid timezone" },
+    });
+  });
+
+  test("rechecks permissions for moderation record reads", async () => {
     process.env.WEBSITE_API_SECRET = secret;
     let permissions = new PermissionsBitField(PermissionFlagsBits.ManageGuild);
     const guild = {
@@ -182,28 +480,52 @@ describe("private website API", () => {
       guilds: { cache: new Map([[guildId, guild]]) },
     } as unknown as Client;
     const app = createWebsiteApi(client, "http://localhost");
-    const url = `http://localhost/internal/v1/guilds/${guildId}/cases?before=invalid`;
-    expect((await app.request(url)).status).toBe(401);
-    const request = () =>
-      app.request(url, {
-        headers: {
-          Authorization: `Bearer ${secret}`,
-          "X-Samy-User-Id": userId,
+    const request = (resource: string, query = "before=invalid") =>
+      app.request(
+        `http://localhost/internal/v1/guilds/${guildId}/${resource}?${query}`,
+        {
+          headers: {
+            Authorization: `Bearer ${secret}`,
+            "X-Samy-User-Id": userId,
+          },
         },
-      });
+      );
 
-    const manager = await request();
+    expect(
+      (
+        await app.request(
+          `http://localhost/internal/v1/guilds/${guildId}/cases?before=invalid`,
+        )
+      ).status,
+    ).toBe(401);
+    const manager = await request("cases");
     expect(manager.status).toBe(403);
     expect(manager.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await manager.json()).toEqual({
       error: {
-        message: "Timeout Members permission is required to review cases",
+        message:
+          "Timeout Members permission is required to review moderation records",
       },
     });
+    for (const resource of ["warnings", "notes"]) {
+      const denied = await request(resource);
+      expect(denied.status).toBe(403);
+      expect(await denied.json()).toEqual({
+        error: {
+          message:
+            "Timeout Members permission is required to review moderation records",
+        },
+      });
+    }
     permissions = new PermissionsBitField(PermissionFlagsBits.ModerateMembers);
-    expect((await request()).status).toBe(403);
+    expect((await request("cases")).status).toBe(403);
     permissions = new PermissionsBitField(PermissionFlagsBits.Administrator);
-    expect((await request()).status).toBe(400);
+    expect((await request("cases")).status).toBe(400);
+    const invalidPage = await request("warnings", "page=invalid");
+    expect(invalidPage.status).toBe(400);
+    expect(await invalidPage.json()).toEqual({
+      error: { message: "Invalid records page" },
+    });
   });
 });
 
@@ -247,17 +569,41 @@ describe("dashboard setup API", () => {
     expect(partial.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await partial.json()).toEqual({
       data: {
-        [guildId]: "installed",
-        [remoteGuildId]: "installed",
-        [missingGuildId]: "unknown",
+        [guildId]: {
+          installation: "installed",
+          banner: null,
+          memberCount: 0,
+        },
+        [remoteGuildId]: {
+          installation: "installed",
+          banner: null,
+          memberCount: null,
+        },
+        [missingGuildId]: {
+          installation: "unknown",
+          banner: null,
+          memberCount: null,
+        },
       },
     });
     shardUnavailable = false;
     expect(await (await lookup()).json()).toEqual({
       data: {
-        [guildId]: "installed",
-        [remoteGuildId]: "installed",
-        [missingGuildId]: "uninstalled",
+        [guildId]: {
+          installation: "installed",
+          banner: null,
+          memberCount: 0,
+        },
+        [remoteGuildId]: {
+          installation: "installed",
+          banner: null,
+          memberCount: null,
+        },
+        [missingGuildId]: {
+          installation: "uninstalled",
+          banner: null,
+          memberCount: null,
+        },
       },
     });
   });

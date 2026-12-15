@@ -16,6 +16,8 @@ import {
 } from "../http/private-response";
 import { guildCases } from "./guild-cases";
 import { guildData, invalidateGuildData } from "./guild-data";
+import { guildModerationRecords } from "./guild-moderation-records";
+import { changeLockdown } from "./lockdown-action";
 import { updateGuildSettings } from "./guild-settings";
 import { previewMemberMessage } from "./member-message-preview";
 import { publishMessage } from "./publish-message";
@@ -44,6 +46,14 @@ export async function executeGuildAction(
     return withModerationLock(guild.id, guild.id, "dashboard-setup", () =>
       executeForGuild(client, guild, action),
     );
+  if (
+    action.method === "PUT" &&
+    action.resource === "settings" &&
+    action.body.section === "lockdown"
+  )
+    return withModerationLock(guild.id, guild.id, "lockdown", () =>
+      executeForGuild(client, guild, action),
+    );
   return executeForGuild(client, guild, action);
 }
 
@@ -62,20 +72,47 @@ async function executeForGuild(
         return null;
       throw error;
     });
+  const body = action.body;
   if (!member || !member.permissions.has(PermissionFlagsBits.ManageGuild))
     return fail(403, "Manage Server permission is required");
-  if (action.method === "GET" && action.resource === "cases") {
+  if (
+    action.method === "GET" &&
+    ["cases", "warnings", "notes"].includes(action.resource)
+  ) {
     if (!member.permissions.has(PermissionFlagsBits.ModerateMembers))
       return fail(
         403,
-        "Timeout Members permission is required to review cases",
+        "Timeout Members permission is required to review moderation records",
       );
-    return guildCases(guild.id, action.body);
+    if (action.resource === "cases") return guildCases(guild.id, action.body);
+    if (action.resource === "warnings" || action.resource === "notes")
+      return guildModerationRecords(guild.id, action.resource, action.body);
   }
   const isAdmin = member.permissions.has(PermissionFlagsBits.Administrator);
   if (action.method === "GET" && action.resource === "guild")
     return okay(await guildData(guild, isAdmin));
-  const body = action.body;
+  if (action.method === "POST" && action.resource === "lockdown") {
+    if (!isAdmin)
+      return fail(
+        403,
+        "Administrator permission is required to change server lockdown",
+      );
+    if (typeof body.active !== "boolean")
+      return fail(400, "Choose whether to enable or lift lockdown");
+    const reason = typeof body.reason === "string" ? body.reason.trim() : null;
+    if (reason && reason.length > 500)
+      return fail(400, "Use 500 characters or fewer for the reason");
+    const result = await changeLockdown(
+      client,
+      guild,
+      member.user,
+      body.active,
+      reason,
+    );
+    if (!result.ok) return fail(result.status, result.message);
+    invalidateGuildData(guild);
+    return okay(result);
+  }
   if (action.method === "POST" && action.resource === "preview")
     return previewMemberMessage(guild, str(body.script));
   if (action.method === "POST" && action.resource === "messages")

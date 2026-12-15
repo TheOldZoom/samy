@@ -60,7 +60,7 @@ For the full command list, visit the [Samy command documentation](https://samy.z
 
 The public website API, opt-in server showcase, and deployment settings are documented in [docs/website-api.md](docs/website-api.md).
 
-`WEBSITE_API_SECRET` is optional. When unset, private website API routes accept requests without a key, so keep the API bound to loopback or a trusted private network. When enabled, set the same random secret (at least 24 characters) as `BOT_API_SECRET` on the website.
+The website's Discord OAuth exchange and user-server lookup run through the bot API. Set `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` on the bot, and configure the same `DISCORD_CLIENT_ID` on the website for browser redirects. These private routes require `WEBSITE_API_SECRET`; set the same random secret (at least 24 characters) as `BOT_API_SECRET` on the website. Other private website API routes accept requests without a key when it is unset, so keep the API bound to loopback or a trusted private network.
 
 For information about building embeds and Components V2 messages, see the [scripting guide](docs/scripting.md).
 
