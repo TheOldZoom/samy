@@ -65,7 +65,6 @@
 
 ### Integrations
 
-[ ] `/lastfm` View Last.fm music activity
 [ ] `/github` View GitHub users and repositories
 [ ] `/spotify` Search Spotify and view music
 [ ] `/steam` View Steam users and games

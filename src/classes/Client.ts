@@ -10,6 +10,7 @@ import InteractionHandler, {
 } from "@/interaction/Handler";
 
 import prisma from "@/libs/Prisma";
+import { trackGuildMembership } from "@/libs/GuildMembershipTracking";
 
 const token = process.env.DISCORD_TOKEN!;
 
@@ -108,6 +109,7 @@ export default class Client extends DiscordClient {
       "Connecting to Discord gateway",
     );
 
+    trackGuildMembership(this);
     return super.login(token);
   }
 

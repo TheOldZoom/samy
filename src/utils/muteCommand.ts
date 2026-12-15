@@ -118,8 +118,8 @@ export function muteCommand(kind: "imute" | "rmute") {
       const record = await createCase({
         guildId: interaction.guild.id,
         type: kind,
-        userId: id,
-        moderatorId: interaction.user.id,
+        user: member.user,
+        moderator: interaction.user,
         reason,
         durationMs,
         expiresAt,

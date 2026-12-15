@@ -446,10 +446,6 @@ Write components in order with `$v`.
 {text: **Utility**}$v
 {text: Embeds, CV2 builders, and info commands.}$v
 {button: Examples && https://discord.com}$v
-{separator}$v
-{section}$v
-{text: **Last.fm**}$v
-{text: Now playing and listening stats.}$v
 {thumbnail: https://cdn.discordapp.com/embed/avatars/3.png}
 ```
 

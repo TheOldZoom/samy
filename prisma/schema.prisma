@@ -69,9 +69,42 @@ model DailyUsage {
 }
 
 model GuildConfig {
-  guildId             String  @id
-  mentionLinksEnabled Boolean @default(false)
+  guildId               String   @id
+  mentionLinksEnabled   Boolean  @default(false)
   publicShowcaseEnabled Boolean @default(false)
+  showcaseTags          String[] @default([])
+  showcaseChannelId     String?
+  showcaseInviteCode    String?
+  showcaseInviteCleanup String[] @default([])
+  showcaseBumpedAt      DateTime?
+  showcaseBumpCount     Int      @default(0)
+  showcaseDescription   String?
+
+  showcaseBumps ShowcaseBump[]
+}
+
+model ShowcaseBump {
+  guildId  String
+  bumpedAt DateTime
+  guild    GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@id([guildId, bumpedAt])
+}
+
+enum GuildMembershipEventKind {
+  JOIN
+  LEAVE
+}
+
+model GuildMembershipEvent {
+  guildId    String
+  userId     String
+  kind       GuildMembershipEventKind
+  occurredAt DateTime
+  isBot      Boolean
+
+  @@id([guildId, userId, occurredAt, kind])
+  @@index([guildId, occurredAt])
 }
 
 model Welcome {

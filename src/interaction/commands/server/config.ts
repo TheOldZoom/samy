@@ -8,6 +8,8 @@ import {
   setMentionLinksEnabled,
 } from "@/libs/GuildConfig";
 import prisma from "@/libs/Prisma";
+import { updateShowcase } from "@/api/services/showcase";
+import { invalidateGuildData } from "@/api/services/guild-data";
 import { Container, Text, v2 } from "@/utils/ui/components";
 import {
   imuteConfig,
@@ -23,6 +25,9 @@ function response(content: string) {
     allowedMentions: { parse: [] },
   };
 }
+
+const showcaseDashboard = (guildId: string) =>
+  `${(process.env.WEBSITE_URL || "https://samy.zoomhub.xyz").replace(/\/$/, "")}/dashboard/${guildId}/showcase`;
 
 const mentionLinks = new SubcommandGroup({
   name: "mention-links",
@@ -81,16 +86,34 @@ const showcase = new SubcommandGroup({
       name: "enable",
       description: "List this server publicly on Samy's website.",
       async execute(_client, interaction) {
-        if (!interaction.guildId) return;
+        const guild = interaction.guild;
+        if (!guild) return;
+        if (
+          !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
+        ) {
+          await interaction.reply(
+            response("Manage Server permission is required."),
+          );
+          return;
+        }
         await interaction.defer(true);
-        await prisma.guildConfig.upsert({
-          where: { guildId: interaction.guildId },
-          create: { guildId: interaction.guildId, publicShowcaseEnabled: true },
-          update: { publicShowcaseEnabled: true },
+        const member = await guild.members.fetch({
+          user: interaction.user.id,
+          force: true,
         });
+        if (!member.permissions.has(PermissionFlagsBits.ManageGuild)) {
+          await interaction.reply(
+            response("Manage Server permission is required."),
+          );
+          return;
+        }
+        const result = await updateShowcase(guild, member, { enabled: true });
+        invalidateGuildData(guild);
         await interaction.reply(
           response(
-            "This server is now listed on Samy's website. Its name, icon, banner, description, and member count may be shown. No invite is published.",
+            result.status === 200
+              ? "This server is listed on Samy's website. Members can use `/bump` to move it up."
+              : `${result.error?.message ?? "Could not enable the showcase."} [Open Showcase](${showcaseDashboard(guild.id)})`,
           ),
         );
       },
@@ -99,18 +122,39 @@ const showcase = new SubcommandGroup({
       name: "disable",
       description: "Remove this server from Samy's website.",
       async execute(_client, interaction) {
-        if (!interaction.guildId) return;
+        const guild = interaction.guild;
+        if (!guild) return;
+        if (
+          !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
+        ) {
+          await interaction.reply(
+            response("Manage Server permission is required."),
+          );
+          return;
+        }
         await interaction.defer(true);
-        await prisma.guildConfig.upsert({
-          where: { guildId: interaction.guildId },
-          create: {
-            guildId: interaction.guildId,
-            publicShowcaseEnabled: false,
-          },
-          update: { publicShowcaseEnabled: false },
+        const member = await guild.members.fetch({
+          user: interaction.user.id,
+          force: true,
         });
+        if (!member.permissions.has(PermissionFlagsBits.ManageGuild)) {
+          await interaction.reply(
+            response("Manage Server permission is required."),
+          );
+          return;
+        }
+        const result = await updateShowcase(guild, member, { enabled: false });
+        invalidateGuildData(guild);
+        const pending = (
+          result.data as { cleanupPending?: boolean } | undefined
+        )?.cleanupPending;
         await interaction.reply(
-          response("This server is no longer listed on Samy's website."),
+          response(
+            result.error?.message ??
+              (pending
+                ? `This server is no longer listed. Discord could not revoke a previous invite. [Retry in Showcase](${showcaseDashboard(guild.id)})`
+                : "This server is no longer listed on Samy's website."),
+          ),
         );
       },
     }),

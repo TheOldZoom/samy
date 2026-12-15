@@ -25,7 +25,15 @@ export type VariableMember = Pick<
 >;
 
 export interface VariableSource {
-  user: User;
+  user: Pick<
+    User,
+    | "id"
+    | "username"
+    | "globalName"
+    | "discriminator"
+    | "bot"
+    | "displayAvatarURL"
+  >;
   guild?: APIGuild | null;
   member?: VariableMember | null;
 }
@@ -72,7 +80,7 @@ export function getMemberVariableSource(
   };
 }
 
-function toVariableGuild(guild: Guild): APIGuild {
+export function toVariableGuild(guild: Guild): APIGuild {
   return {
     id: guild.id,
     name: guild.name,

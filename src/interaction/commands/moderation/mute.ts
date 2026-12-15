@@ -75,8 +75,8 @@ export default new Command({
     const record = await createCase({
       guildId: interaction.guild.id,
       type: "mute",
-      userId: id,
-      moderatorId: interaction.user.id,
+      user: member.user,
+      moderator: interaction.user,
       reason,
       durationMs: duration,
       expiresAt: new Date(Date.now() + duration),

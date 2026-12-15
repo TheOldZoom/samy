@@ -166,8 +166,8 @@ export default new Command({
     const record = await createCase({
       guildId: interaction.guild.id,
       type: "jail",
-      userId,
-      moderatorId: interaction.user.id,
+      user: member.user,
+      moderator: interaction.user,
       reason,
       durationMs,
       expiresAt,

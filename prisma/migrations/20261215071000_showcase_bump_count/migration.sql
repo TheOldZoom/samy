@@ -1,0 +1,1 @@
+ALTER TABLE "GuildConfig" ADD COLUMN "showcaseBumpCount" INTEGER NOT NULL DEFAULT 0;

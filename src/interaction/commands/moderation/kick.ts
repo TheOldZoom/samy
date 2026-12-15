@@ -59,8 +59,8 @@ export default new Command({
     const record = await createCase({
       guildId: interaction.guild.id,
       type: "kick",
-      userId: id,
-      moderatorId: interaction.user.id,
+      user: member.user,
+      moderator: interaction.user,
       reason,
     });
     await notify(member.user, interaction.guild, "kick", reason, record.number);

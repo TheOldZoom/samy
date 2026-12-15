@@ -6,8 +6,19 @@ import type { Cv2NodeRenderer } from "./types";
 export const thumbnailRenderer: Cv2NodeRenderer<ThumbnailNode> = {
   kind: "thumbnail",
   render(node, context) {
+    const description = node.description
+      ? resolveValue(
+          node.description,
+          context.variables,
+          context.resolver,
+        ).trim()
+      : "";
     return Thumbnail(
       resolveValue(node.value, context.variables, context.resolver).trim(),
+      {
+        ...(description ? { description } : {}),
+        ...(node.spoiler ? { spoiler: true } : {}),
+      },
     );
   },
 };

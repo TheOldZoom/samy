@@ -69,8 +69,8 @@ export default new Command({
     const record = await createCase({
       guildId: interaction.guild.id,
       type: "unban",
-      userId,
-      moderatorId: interaction.user.id,
+      user: ban.user,
+      moderator: interaction.user,
       reason,
     });
     await notify(ban.user, interaction.guild, "unban", reason, record.number);

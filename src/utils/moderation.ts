@@ -4,9 +4,11 @@ import {
   type GuildMember,
   type User,
 } from "discord.js";
+import type Client from "@/classes/Client";
 import prisma from "@/libs/Prisma";
 import { icons } from "@/utils/icons";
 import { Container, Text, v2 } from "@/utils/ui/components";
+import { cacheDiscordUsers } from "@/utils/userCache";
 
 export const DEFAULT_REASON = "No reason provided.";
 
@@ -30,16 +32,20 @@ export function canModerate(actor: GuildMember, target: GuildMember) {
   );
 }
 
-export async function createCase(data: {
+export async function createCase({
+  user,
+  moderator,
+  ...data
+}: {
   guildId: string;
   type: string;
-  userId: string;
-  moderatorId: string;
+  user: User | string;
+  moderator: User;
   reason: string;
   durationMs?: number | null;
   expiresAt?: Date | null;
 }) {
-  return prisma.$transaction(async (tx) => {
+  const record = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${data.guildId}))`;
     const last = await tx.moderationCase.findFirst({
       where: { guildId: data.guildId },
@@ -49,11 +55,24 @@ export async function createCase(data: {
     return tx.moderationCase.create({
       data: {
         ...data,
+        userId: typeof user === "string" ? user : user.id,
+        moderatorId: moderator.id,
         durationMs: data.durationMs == null ? null : BigInt(data.durationMs),
         number: (last?.number ?? 0) + 1,
       },
     });
   });
+
+  // A profile write must not invalidate a case for a completed Discord action.
+  const profiles = typeof user === "string" ? [moderator] : [moderator, user];
+  await cacheDiscordUsers(...profiles).catch((err: unknown) => {
+    (moderator.client as Client).logger.warn(
+      { err, guildId: data.guildId, caseNumber: record.number },
+      "Could not save moderation case profiles",
+    );
+  });
+
+  return record;
 }
 
 export async function notify(

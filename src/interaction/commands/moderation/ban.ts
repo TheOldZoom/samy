@@ -92,8 +92,8 @@ export default new Command({
     const record = await createCase({
       guildId: interaction.guild.id,
       type: expiresAt ? "tempban" : "ban",
-      userId: id,
-      moderatorId: interaction.user.id,
+      user,
+      moderator: interaction.user,
       reason,
       durationMs,
       expiresAt,
