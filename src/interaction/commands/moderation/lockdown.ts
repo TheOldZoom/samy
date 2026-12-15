@@ -8,6 +8,7 @@ import Command, { Subcommand } from "@/classes/Command";
 import type { Interaction } from "@/classes/Interaction";
 import { response } from "@/utils/moderation";
 import { changeLockdown } from "@/api/services/lockdown-action";
+import { formatWorkProgress } from "@/utils/workProgress";
 
 async function runLockdown(
   client: Client,
@@ -22,12 +23,32 @@ async function runLockdown(
     "reason",
     ApplicationCommandOptionType.String,
   );
+  const startedAt = Date.now();
+  let lastProgressUpdate = 0;
   const result = await changeLockdown(
     client,
     guild,
     interaction.user,
     forceState,
     reasonInput ?? null,
+    async (completed, total) => {
+      if (Date.now() - lastProgressUpdate < 3_000 && completed !== total)
+        return;
+      lastProgressUpdate = Date.now();
+      try {
+        await interaction.reply(
+          response(
+            formatWorkProgress("Lockdown", completed, total, startedAt),
+            true,
+          ),
+        );
+      } catch (error) {
+        client.logger.warn(
+          { err: error, guildId: guild.id },
+          "Could not update lockdown progress",
+        );
+      }
+    },
   );
   if (!result.ok) return interaction.reply(response(result.message, true));
 

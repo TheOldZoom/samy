@@ -12,6 +12,8 @@ import { Subcommand, SubcommandGroup } from "@/classes/Command";
 import type { Interaction } from "@/classes/Interaction";
 import prisma from "@/libs/Prisma";
 import { response } from "@/utils/moderation";
+import { runConcurrent } from "@/utils/runConcurrent";
+import { formatWorkProgress } from "@/utils/workProgress";
 async function requireAdmin(
   interaction: Interaction<ChatInputCommandInteraction>,
 ) {
@@ -28,12 +30,29 @@ export async function ensureJailPermissions(
   role: Role,
   channel: TextChannel,
   botMember: GuildMember,
+  onProgress?: (completed: number, total: number) => void | Promise<void>,
 ) {
+  let completed = 0;
+  const report = async (total: number) => {
+    completed += 1;
+    await onProgress?.(completed, total);
+  };
+  const channels = [...(await guild.channels.fetch()).values()].flatMap(
+    (guildChannel) =>
+      guildChannel &&
+      guildChannel.id !== channel.id &&
+      "permissionOverwrites" in guildChannel
+        ? [guildChannel]
+        : [],
+  );
+  const total = channels.length + 3;
+  await onProgress?.(completed, total);
   await channel.permissionOverwrites.edit(
     guild.roles.everyone,
     { ViewChannel: false },
     { reason: "Jail channel setup: isolate from @everyone" },
   );
+  await report(total);
   await channel.permissionOverwrites.edit(
     role,
     {
@@ -43,6 +62,7 @@ export async function ensureJailPermissions(
     },
     { reason: "Jail channel setup: allow jailed role" },
   );
+  await report(total);
   await channel.permissionOverwrites.edit(
     botMember,
     {
@@ -53,18 +73,28 @@ export async function ensureJailPermissions(
     },
     { reason: "Jail channel setup: allow bot" },
   );
-
-  for (const guildChannel of (await guild.channels.fetch()).values()) {
-    if (
-      !guildChannel ||
-      guildChannel.id === channel.id ||
-      !("permissionOverwrites" in guildChannel)
-    )
-      continue;
-    await guildChannel.permissionOverwrites.edit(
-      role,
-      { ViewChannel: false, SendMessages: false },
-      { reason: "Jail isolation" },
+  await report(total);
+  const failures: { channel: string; error: unknown }[] = [];
+  await runConcurrent(channels, 4, async (guildChannel) => {
+    try {
+      await guildChannel.permissionOverwrites.edit(
+        role,
+        { ViewChannel: false, SendMessages: false },
+        { reason: "Jail isolation" },
+      );
+    } catch (error) {
+      failures.push({ channel: guildChannel.name, error });
+    } finally {
+      await report(total);
+    }
+  });
+  if (failures.length) {
+    const channelNames = failures
+      .map(({ channel }) => `#${channel}`)
+      .join(", ");
+    throw new AggregateError(
+      failures.map(({ error }) => error),
+      `Could not apply jail permissions in ${failures.length} channel${failures.length === 1 ? "" : "s"}: ${channelNames}.`,
     );
   }
 }
@@ -262,11 +292,31 @@ export const jailConfig = new SubcommandGroup({
         const botMember =
           interaction.guild.members.me ??
           (await interaction.guild.members.fetchMe());
+        const startedAt = Date.now();
+        let lastProgressUpdate = 0;
         await ensureJailPermissions(
           interaction.guild,
           role,
           channel,
           botMember,
+          async (completed, total) => {
+            if (Date.now() - lastProgressUpdate < 3_000 && completed !== total)
+              return;
+            lastProgressUpdate = Date.now();
+            try {
+              await interaction.reply(
+                response(
+                  formatWorkProgress("Jail setup", completed, total, startedAt),
+                  true,
+                ),
+              );
+            } catch (error) {
+              _client.logger.warn(
+                { err: error, guildId: interaction.guild!.id },
+                "Could not update jail setup progress",
+              );
+            }
+          },
         );
         await prisma.moderationConfig.upsert({
           where: { guildId: interaction.guild.id },

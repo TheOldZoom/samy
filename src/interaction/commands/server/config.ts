@@ -17,6 +17,7 @@ import {
   lockdownConfig,
   rmuteConfig,
 } from "@/interaction/config/moderation";
+import verification from "@/interaction/config/verification";
 
 function response(content: string) {
   return {
@@ -195,6 +196,7 @@ export default new Command({
     }),
     mentionLinks,
     showcase,
+    verification,
     imuteConfig,
     rmuteConfig,
     jailConfig,

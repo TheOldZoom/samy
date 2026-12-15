@@ -35,6 +35,8 @@ export async function guildRoute(
       page: query.get("page"),
     };
   }
+  if (request.method === "GET" && resource === "moderation-jobs")
+    body = { jobId: new URL(request.url).searchParams.get("jobId") };
   const action: GuildAction = {
     guildId,
     userId,

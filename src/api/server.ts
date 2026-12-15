@@ -4,6 +4,9 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import type Client from "@/classes/Client";
 import { createPrivateRoutes } from "./routes/private";
 import { createPublicRoutes } from "./routes/public";
+import { purgeVerificationData } from "./services/verification";
+
+const verificationCleanupIntervalMs = 24 * 60 * 60_000;
 
 export function createWebsiteApi(client: Client, origin: string) {
   const app = new Hono<{ Bindings: HttpBindings }>();
@@ -46,11 +49,26 @@ export function startWebsiteApi(client: Client) {
   const server = serve({ fetch: app.fetch, hostname, port }, () => {
     client.logger.info({ hostname, port }, "Website API listening");
   });
-  server.setTimeout(10_000);
+  const cleanupVerificationData = () => {
+    void purgeVerificationData().catch((error: unknown) => {
+      client.logger.error(
+        { err: error },
+        "Could not clean up expired verification data",
+      );
+    });
+  };
+  cleanupVerificationData();
+  const cleanupInterval = setInterval(
+    cleanupVerificationData,
+    verificationCleanupIntervalMs,
+  );
+  cleanupInterval.unref();
+  server.setTimeout(60_000);
   server.on("error", (error) => {
     client.logger.error({ err: error }, "Website API listener failed");
   });
   return () => {
+    clearInterval(cleanupInterval);
     server.close();
     if ("closeIdleConnections" in server) server.closeIdleConnections();
   };

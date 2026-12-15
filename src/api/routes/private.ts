@@ -14,10 +14,15 @@ import { guildInstallations } from "../services/guild-installations";
 import {
   discordUserGuilds,
   exchangeDiscordCode,
+  exchangeDiscordVerificationCode,
 } from "../services/discord-website";
 import { userSettings } from "../services/user-settings";
 import { guildRoute } from "./private/guilds";
 import { messagePreviewRoute } from "./private/message-preview";
+import {
+  completeVerification,
+  inspectVerificationToken,
+} from "../services/verification";
 
 export function createPrivateRoutes(client: Client) {
   const app = new Hono<{ Variables: { body: Body } }>();
@@ -48,6 +53,27 @@ export function createPrivateRoutes(client: Client) {
         fail(503, "Discord sign-in requires private API authentication"),
       );
     return privateJson(await exchangeDiscordCode(c.var.body));
+  });
+  app.post("/verification/inspect", async (c) => {
+    if (!process.env.WEBSITE_API_SECRET)
+      return privateJson(
+        fail(503, "Verification requires private API authentication"),
+      );
+    return privateJson(await inspectVerificationToken(c.var.body));
+  });
+  app.post("/verification/discord/exchange", async (c) => {
+    if (!process.env.WEBSITE_API_SECRET)
+      return privateJson(
+        fail(503, "Verification requires private API authentication"),
+      );
+    return privateJson(await exchangeDiscordVerificationCode(c.var.body));
+  });
+  app.post("/verification/complete", async (c) => {
+    if (!process.env.WEBSITE_API_SECRET)
+      return privateJson(
+        fail(503, "Verification requires private API authentication"),
+      );
+    return privateJson(await completeVerification(client, c.var.body));
   });
   app.post("/users/guilds", async (c) => {
     if (!process.env.WEBSITE_API_SECRET)

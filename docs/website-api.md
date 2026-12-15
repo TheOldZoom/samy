@@ -33,16 +33,40 @@ deployments. Set the same secret as `BOT_API_SECRET` in the website
 configuration. The secret must contain at least 24 characters and is accepted
 through a `Bearer` authorization header.
 
-| Method                         | Path                                      | Description                            |
-| ------------------------------ | ----------------------------------------- | -------------------------------------- |
-| `POST`                         | `/internal/v1/messages/preview`           | Validate and preview a message script  |
-| `POST`                         | `/internal/v1/auth/discord/exchange`      | Exchange a Discord OAuth code          |
-| `POST`                         | `/internal/v1/users/guilds`               | Load a user's Discord servers          |
-| `POST`                         | `/internal/v1/guilds/installations`       | Load dashboard server installations    |
-| `GET`, `PUT`                   | `/internal/v1/users/settings`             | Read or update user settings           |
-| `GET`, `PUT`, `POST`, `DELETE` | `/internal/v1/guilds/:guildId/:resource?` | Server dashboard resources and actions |
+| Method                         | Path                                                        | Description                                          |
+| ------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------- |
+| `POST`                         | `/internal/v1/messages/preview`                             | Validate and preview a message script                |
+| `POST`                         | `/internal/v1/auth/discord/exchange`                        | Exchange a Discord OAuth code                        |
+| `POST`                         | `/internal/v1/users/guilds`                                 | Load a user's Discord servers                        |
+| `POST`                         | `/internal/v1/guilds/installations`                         | Load dashboard server installations                  |
+| `GET`, `PUT`                   | `/internal/v1/users/settings`                               | Read or update user settings                         |
+| `GET`, `PUT`, `POST`, `DELETE` | `/internal/v1/guilds/:guildId/:resource?`                   | Server dashboard resources and actions               |
+| `POST`                         | `/internal/v1/guilds/:guildId/verification-panel`           | Post the configured verification message             |
+| `GET`                          | `/internal/v1/guilds/:guildId/moderation-jobs?jobId=:jobId` | Read queued jail or lockdown progress                |
+| `POST`                         | `/internal/v1/verification/inspect`                         | Check a one-time verification link                   |
+| `POST`                         | `/internal/v1/verification/discord/exchange`                | Exchange a verification OAuth code for identity only |
+| `POST`                         | `/internal/v1/verification/complete`                        | Consume a link and assign the configured role        |
 
 Private responses disable browser caching.
+
+Dashboard jail setup and lockdown changes return `202 Accepted` with a job ID
+instead of waiting for every Discord permission update. Poll the moderation
+jobs endpoint for queue position, progress, estimated time remaining, and
+completion or failure details. Job records are held in memory for one hour;
+they are not resumed if the bot process restarts.
+
+Verification endpoints always require `WEBSITE_API_SECRET`, even if other
+private API routes are left unauthenticated. Configure `TURNSTILE_SECRET_KEY`
+and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` on the website and register
+`/api/verification/callback` in Discord OAuth settings. Server administrators can select verification enablement, role, alert channel,
+and account-age/join-burst checks and thresholds through `/config verification`
+or the dashboard. In the dashboard, choose a panel channel and explicitly click
+**Send verification message** to post a standalone Verify button there. Saving
+the channel does not post the message, and it is not included in join or welcome
+messages. Clicking the button privately gives a member a single-use website link.
+Turnstile and Discord identity confirmation cannot be disabled. Risk flags are
+sent to the configured private channel and displayed in the dashboard review
+queue; flags do not prevent verification or role assignment.
 
 ## Configuration
 

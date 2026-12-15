@@ -128,6 +128,18 @@ async function loadGuildData(guild: Guild) {
         jailRoleId: moderation?.jailRoleId ?? null,
         jailChannelId: moderation?.jailChannelId ?? null,
       },
+      verification: {
+        enabled: general?.verificationEnabled ?? false,
+        roleId: general?.verificationRoleId ?? null,
+        panelChannelId: general?.verificationPanelChannelId ?? null,
+        logChannelId: general?.verificationLogChannelId ?? null,
+        accountAgeEnabled: general?.verificationAccountAgeEnabled ?? true,
+        accountAgeDays: general?.verificationAccountAgeDays ?? 7,
+        joinBurstEnabled: general?.verificationJoinBurstEnabled ?? true,
+        joinBurstCount: general?.verificationJoinBurstCount ?? 5,
+        joinBurstWindowMinutes:
+          general?.verificationJoinBurstWindowMinutes ?? 5,
+      },
       lockdownChannels: lockdownChannels
         .map((x) => x.channelId)
         .filter((id) => {

@@ -3,18 +3,168 @@ import {
   PermissionFlagsBits,
   type Guild,
   type GuildMember,
+  type TextChannel,
 } from "discord.js";
+import type Client from "@/classes/Client";
 import prisma from "@/libs/Prisma";
 import { Prisma } from "@/libs/prisma/client";
+import { icons } from "@/utils/icons";
+import {
+  ActionRow,
+  Buttons,
+  Container,
+  Separator,
+  Text,
+  v2,
+} from "@/utils/ui/components";
+import { withModerationLock } from "@/utils/moderationLocks";
 import { previewMemberMessage } from "./member-message-preview";
 import {
   muteRole,
   ensureJailPermissions,
 } from "@/interaction/config/moderation";
 import { fail, snowflake, str, type Body } from "../http/private-response";
+import { queueModerationJob } from "./moderation-jobs";
 import { updateShowcase } from "./showcase";
+import { invalidateGuildData } from "./guild-data";
+
+function verificationPanelPayload() {
+  return {
+    ...v2(
+      new Container()
+        .text(
+          Text(`-# ${icons.verified} · Verification`),
+          Text("## Verify your membership"),
+          Text(
+            "Complete a quick check on Samy's website to receive your verification role.",
+          ),
+        )
+        .separator(Separator())
+        .text(
+          Text(
+            "1. Select **Start verification** below.\n2. Open your private page and complete the check.\n3. Return to Discord; Samy will add your role.",
+          ),
+        )
+        .separator(Separator())
+        .text(
+          Text(
+            "-# No website account is needed. Your one-time link expires after 10 minutes.",
+          ),
+        )
+        .actionRow(
+          ActionRow(
+            Buttons.primary("Start verification", "verification:start"),
+          ),
+        ),
+    ),
+    allowedMentions: { parse: [] },
+  };
+}
+
+function discordErrorCode(error: unknown) {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "number"
+  )
+    return error.code;
+  return null;
+}
+
+async function findVerificationPanel(
+  guild: Guild,
+  channelId: string,
+  messageId: string,
+) {
+  let channel;
+  try {
+    channel = await guild.channels.fetch(channelId);
+  } catch (error) {
+    if (discordErrorCode(error) === 10003) return null;
+    throw error;
+  }
+  if (!channel || channel.type !== ChannelType.GuildText) return null;
+  try {
+    return await channel.messages.fetch(messageId);
+  } catch (error) {
+    if (discordErrorCode(error) === 10008) return null;
+    throw error;
+  }
+}
+
+async function removeVerificationPanel(
+  guild: Guild,
+  channelId: string | null,
+  messageId: string | null,
+) {
+  if (!channelId || !messageId) return;
+  try {
+    const message = await findVerificationPanel(guild, channelId, messageId);
+    if (message) await message.delete();
+  } catch (error) {
+    (guild.client as Client).logger.warn(
+      { err: error, guildId: guild.id, channelId, messageId },
+      "Could not remove previous verification panel",
+    );
+  }
+}
+
+export async function sendVerificationPanel(client: Client, guild: Guild) {
+  const config = await prisma.guildConfig.findUnique({
+    where: { guildId: guild.id },
+  });
+  if (!config?.verificationEnabled)
+    return fail(400, "Enable membership verification before sending a panel");
+  if (!config.verificationPanelChannelId)
+    return fail(400, "Choose a verification panel channel first");
+
+  const bot = await guild.members.fetchMe({ force: true });
+  const channel = await guild.channels.fetch(
+    config.verificationPanelChannelId,
+    { force: true },
+  );
+  if (
+    !channel ||
+    channel.type !== ChannelType.GuildText ||
+    !channel
+      .permissionsFor(bot)
+      ?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])
+  )
+    return fail(
+      403,
+      "Samy needs View Channel and Send Messages permission in the selected channel",
+    );
+
+  const previousMessageId = config.verificationPanelMessageId;
+  const message = await channel.send(verificationPanelPayload());
+
+  try {
+    await prisma.guildConfig.update({
+      where: { guildId: guild.id },
+      data: { verificationPanelMessageId: message.id },
+    });
+  } catch (error) {
+    await message.delete().catch((cleanupError: unknown) => {
+      client.logger.warn(
+        { err: cleanupError, guildId: guild.id, messageId: message.id },
+        "Could not remove untracked verification panel",
+      );
+    });
+    throw error;
+  }
+
+  if (previousMessageId)
+    await removeVerificationPanel(guild, channel.id, previousMessageId);
+  invalidateGuildData(guild);
+  return {
+    status: 200,
+    data: { messageId: message.id, channelId: channel.id },
+  };
+}
 
 export async function updateGuildSettings(
+  client: Client,
   guild: Guild,
   isAdmin: boolean,
   body: Body,
@@ -165,55 +315,297 @@ export async function updateGuildSettings(
       });
       const chosenRole = roleId || current?.jailRoleId;
       const chosenChannel = channelId || current?.jailChannelId;
-      let role = chosenRole
+      const role = chosenRole
         ? await guild.roles.fetch(chosenRole, { force: true })
         : null;
-      let channel = chosenChannel
+      const fetchedChannel = chosenChannel
         ? await guild.channels.fetch(chosenChannel, { force: true })
         : null;
       if ((roleId && !role) || (role && !role.editable))
         return fail(400, "Choose a jail role Samy can manage");
       if (
-        (channelId && !channel) ||
-        (channel && channel.type !== ChannelType.GuildText)
+        (channelId && !fetchedChannel) ||
+        (fetchedChannel && fetchedChannel.type !== ChannelType.GuildText)
       )
         return fail(400, "Choose a text channel for jail");
+      const channel: TextChannel | null =
+        fetchedChannel?.type === ChannelType.GuildText ? fetchedChannel : null;
       if (!channel && !bot.permissions.has(PermissionFlagsBits.ManageChannels))
         return fail(
           403,
           "Samy needs Manage Channels to create the jail channel",
         );
-      const createdRole = !role;
-      const createdChannel = !channel;
-      try {
-        role ??= await guild.roles.create({
-          name: "Jailed",
-          permissions: [],
-          reason: "Jail setup from Samy dashboard",
-        });
-        channel ??= await guild.channels.create({
-          name: "jail",
-          type: ChannelType.GuildText,
-          topic: "Jail room for restricted members.",
-        });
-        await ensureJailPermissions(guild, role, channel, bot);
-        await prisma.moderationConfig.upsert({
-          where: { guildId: guild.id },
-          create: {
-            guildId: guild.id,
-            jailRoleId: role.id,
-            jailChannelId: channel.id,
-          },
-          update: { jailRoleId: role.id, jailChannelId: channel.id },
-        });
-      } catch (error) {
-        if (createdChannel)
-          await channel?.delete("Incomplete jail setup").catch(() => undefined);
-        if (createdRole)
-          await role?.delete("Incomplete jail setup").catch(() => undefined);
-        throw error;
-      }
+      const job = queueModerationJob(
+        client,
+        guild.id,
+        "Jail setup",
+        async (report) => {
+          await withModerationLock(
+            guild.id,
+            guild.id,
+            "dashboard-setup",
+            async () => {
+              const latest = await prisma.moderationConfig.findUnique({
+                where: { guildId: guild.id },
+              });
+              let setupRole = roleId
+                ? await guild.roles.fetch(roleId, { force: true })
+                : latest?.jailRoleId
+                  ? await guild.roles.fetch(latest.jailRoleId, {
+                      force: true,
+                    })
+                  : null;
+              const setupChannelResult = channelId
+                ? await guild.channels.fetch(channelId, { force: true })
+                : latest?.jailChannelId
+                  ? await guild.channels.fetch(latest.jailChannelId, {
+                      force: true,
+                    })
+                  : null;
+              let setupChannel: TextChannel | null =
+                setupChannelResult?.type === ChannelType.GuildText
+                  ? setupChannelResult
+                  : null;
+              if (roleId && !setupRole)
+                throw new Error("The selected jail role no longer exists.");
+              if (setupRole && !setupRole.editable)
+                throw new Error("Samy cannot manage the selected jail role.");
+              if (channelId && !setupChannel)
+                throw new Error(
+                  "The selected jail channel is no longer available.",
+                );
+              const createdRole = !setupRole;
+              const createdChannel = !setupChannel;
+              try {
+                setupRole ??= await guild.roles.create({
+                  name: "Jailed",
+                  permissions: [],
+                  reason: "Jail setup from Samy dashboard",
+                });
+                if (!setupChannel) {
+                  const created = await guild.channels.create({
+                    name: "jail",
+                    type: ChannelType.GuildText,
+                    topic: "Jail room for restricted members.",
+                  });
+                  if (created.type !== ChannelType.GuildText)
+                    throw new Error("Discord did not create a text channel.");
+                  setupChannel = created;
+                }
+                await ensureJailPermissions(
+                  guild,
+                  setupRole,
+                  setupChannel,
+                  bot,
+                  async (completed, total) => report({ completed, total }),
+                );
+                await prisma.moderationConfig.upsert({
+                  where: { guildId: guild.id },
+                  create: {
+                    guildId: guild.id,
+                    jailRoleId: setupRole.id,
+                    jailChannelId: setupChannel.id,
+                  },
+                  update: {
+                    jailRoleId: setupRole.id,
+                    jailChannelId: setupChannel.id,
+                  },
+                });
+                invalidateGuildData(guild);
+              } catch (error) {
+                if (createdChannel && setupChannel)
+                  await setupChannel
+                    .delete("Incomplete jail setup")
+                    .catch((cleanupError: unknown) =>
+                      client.logger.warn(
+                        { err: cleanupError, guildId: guild.id },
+                        "Could not remove incomplete jail channel",
+                      ),
+                    );
+                if (createdRole && setupRole)
+                  await setupRole
+                    .delete("Incomplete jail setup")
+                    .catch((cleanupError: unknown) =>
+                      client.logger.warn(
+                        { err: cleanupError, guildId: guild.id },
+                        "Could not remove incomplete jail role",
+                      ),
+                    );
+                throw error;
+              }
+            },
+          );
+        },
+      );
+      return { status: 202, data: job };
     } else return fail(400, "Unknown moderation setting");
+  } else if (section === "verification") {
+    if (!isAdmin) return fail(403, "Administrator permission is required");
+    const changes = body.changes;
+    if (!changes || typeof changes !== "object" || Array.isArray(changes))
+      return fail(400, "Invalid verification settings");
+
+    const fields = {
+      enabled: "verificationEnabled",
+      accountAgeEnabled: "verificationAccountAgeEnabled",
+      accountAgeDays: "verificationAccountAgeDays",
+      joinBurstEnabled: "verificationJoinBurstEnabled",
+      joinBurstCount: "verificationJoinBurstCount",
+      joinBurstWindowMinutes: "verificationJoinBurstWindowMinutes",
+    } as const;
+    const booleanSettings = new Set([
+      "enabled",
+      "accountAgeEnabled",
+      "joinBurstEnabled",
+    ]);
+    const updates: Record<string, boolean | number | string | null> = {};
+    for (const [key, value] of Object.entries(changes)) {
+      if (Object.hasOwn(fields, key)) {
+        if (booleanSettings.has(key)) {
+          if (typeof value !== "boolean")
+            return fail(400, "Invalid verification setting");
+        } else {
+          if (typeof value !== "number" || !Number.isInteger(value))
+            return fail(400, "Invalid verification setting");
+          if (
+            (key === "accountAgeDays" && (value < 1 || value > 3650)) ||
+            (key === "joinBurstCount" && (value < 2 || value > 100)) ||
+            (key === "joinBurstWindowMinutes" && (value < 1 || value > 60))
+          )
+            return fail(
+              400,
+              "Verification thresholds are outside allowed limits",
+            );
+        }
+        updates[fields[key as keyof typeof fields]] = value;
+      } else if (
+        key === "roleId" ||
+        key === "panelChannelId" ||
+        key === "logChannelId"
+      ) {
+        if (value !== null && (typeof value !== "string" || !snowflake(value)))
+          return fail(400, "Invalid verification role or channel");
+        updates[
+          key === "roleId"
+            ? "verificationRoleId"
+            : key === "panelChannelId"
+              ? "verificationPanelChannelId"
+              : "verificationLogChannelId"
+        ] = value;
+      } else {
+        return fail(400, "Unknown verification setting");
+      }
+    }
+    if (!Object.keys(updates).length)
+      return fail(400, "Choose at least one verification setting");
+
+    const bot = await guild.members.fetchMe({ force: true });
+    if (!bot.permissions.has(PermissionFlagsBits.ManageRoles))
+      return fail(403, "Samy needs Manage Roles to configure verification");
+    const current = await prisma.guildConfig.findUnique({
+      where: { guildId: guild.id },
+    });
+    const roleId =
+      "verificationRoleId" in updates
+        ? updates.verificationRoleId
+        : current?.verificationRoleId;
+    const enabled =
+      "verificationEnabled" in updates
+        ? updates.verificationEnabled
+        : (current?.verificationEnabled ?? false);
+    if (enabled === true && !roleId)
+      return fail(
+        400,
+        "Choose a verification role before enabling verification",
+      );
+    if (typeof roleId === "string") {
+      const role = await guild.roles.fetch(roleId, { force: true });
+      if (!role || !role.editable)
+        return fail(400, "Choose a verification role Samy can manage");
+    }
+    if (typeof updates.verificationLogChannelId === "string") {
+      const channel = await guild.channels.fetch(
+        updates.verificationLogChannelId,
+        { force: true },
+      );
+      if (
+        !channel ||
+        channel.type !== ChannelType.GuildText ||
+        !channel
+          .permissionsFor(bot)
+          ?.has([
+            PermissionFlagsBits.ViewChannel,
+            PermissionFlagsBits.SendMessages,
+          ])
+      )
+        return fail(
+          400,
+          "Choose a text channel where Samy can view and send messages",
+        );
+    }
+    const panelSettingsChanged =
+      "verificationPanelChannelId" in updates ||
+      "verificationEnabled" in updates;
+    const panelChannelId =
+      typeof updates.verificationPanelChannelId === "string"
+        ? updates.verificationPanelChannelId
+        : updates.verificationPanelChannelId === null
+          ? null
+          : (current?.verificationPanelChannelId ?? null);
+    const panelEnabled =
+      typeof updates.verificationEnabled === "boolean"
+        ? updates.verificationEnabled
+        : (current?.verificationEnabled ?? false);
+    let panelMessageId = current?.verificationPanelMessageId ?? null;
+
+    if (panelSettingsChanged) {
+      if (
+        panelChannelId &&
+        ("verificationPanelChannelId" in updates || panelEnabled)
+      ) {
+        const channel = await guild.channels.fetch(panelChannelId, {
+          force: true,
+        });
+        if (
+          !channel ||
+          channel.type !== ChannelType.GuildText ||
+          !channel
+            .permissionsFor(bot)
+            ?.has([
+              PermissionFlagsBits.ViewChannel,
+              PermissionFlagsBits.SendMessages,
+            ])
+        )
+          return fail(
+            400,
+            "Choose a text channel where Samy can send messages",
+          );
+      }
+      if (
+        !panelEnabled ||
+        !panelChannelId ||
+        panelChannelId !== current?.verificationPanelChannelId
+      )
+        panelMessageId = null;
+      updates.verificationPanelChannelId = panelChannelId;
+      updates.verificationPanelMessageId = panelMessageId;
+    }
+
+    await prisma.guildConfig.upsert({
+      where: { guildId: guild.id },
+      create: { guildId: guild.id, ...updates },
+      update: updates,
+    });
+    if (
+      panelSettingsChanged &&
+      current?.verificationPanelMessageId &&
+      current.verificationPanelMessageId !== panelMessageId
+    )
+      await removeVerificationPanel(
+        guild,
+        current.verificationPanelChannelId,
+        current.verificationPanelMessageId,
+      );
   } else if (section === "lockdown") {
     if (!isAdmin) return fail(403, "Administrator permission is required");
     const changes = body.changes ?? [body];

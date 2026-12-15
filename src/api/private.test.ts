@@ -443,6 +443,31 @@ describe("private website API", () => {
     );
   });
 
+  test("requires Administrator to send a verification panel", async () => {
+    const guild = {
+      members: {
+        fetch: async () => ({
+          permissions: new PermissionsBitField(PermissionFlagsBits.ManageGuild),
+        }),
+      },
+    };
+    const client = {
+      guilds: { cache: new Map([[guildId, guild]]) },
+    } as unknown as Client;
+    const response = await executeGuildAction(client, {
+      guildId,
+      userId,
+      method: "POST",
+      resource: "verification-panel",
+      body: {},
+    });
+
+    expect(response?.status).toBe(403);
+    expect(response?.error?.message).toBe(
+      "Administrator permission is required to send a verification panel",
+    );
+  });
+
   test("rejects invalid timezone updates", async () => {
     process.env.WEBSITE_API_SECRET = secret;
     const response = await createWebsiteApi(

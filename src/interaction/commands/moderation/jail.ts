@@ -4,6 +4,7 @@ import prisma from "@/libs/Prisma";
 import { withModerationLock } from "@/utils/moderationLocks";
 import { applyJailPermissions } from "@/utils/jailPermissions";
 import { msToHuman, parseDuration } from "@/utils/duration";
+import { formatWorkProgress } from "@/utils/workProgress";
 import {
   canModerate,
   createCase,
@@ -108,10 +109,30 @@ export default new Command({
         where: { guildId_userId: { guildId: interaction.guild!.id, userId } },
       });
       const hadRole = member.roles.cache.has(jailRole.id);
+      const startedAt = Date.now();
+      let lastProgressUpdate = 0;
       await applyJailPermissions(
         interaction.guild!,
         jailRole.id,
         config.jailChannelId!,
+        async (completed, total) => {
+          if (Date.now() - lastProgressUpdate < 3_000 && completed !== total)
+            return;
+          lastProgressUpdate = Date.now();
+          try {
+            await interaction.reply(
+              response(
+                formatWorkProgress("Jail", completed, total, startedAt),
+                true,
+              ),
+            );
+          } catch (error) {
+            _client.logger.warn(
+              { err: error, guildId: interaction.guild!.id },
+              "Could not update jail progress",
+            );
+          }
+        },
       );
       try {
         await member.roles.add(jailRole, `${interaction.user.tag}: ${reason}`);

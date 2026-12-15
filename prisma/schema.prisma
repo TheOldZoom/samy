@@ -69,18 +69,58 @@ model DailyUsage {
 }
 
 model GuildConfig {
-  guildId               String   @id
-  mentionLinksEnabled   Boolean  @default(false)
-  publicShowcaseEnabled Boolean @default(false)
-  showcaseTags          String[] @default([])
-  showcaseChannelId     String?
-  showcaseInviteCode    String?
-  showcaseInviteCleanup String[] @default([])
-  showcaseBumpedAt      DateTime?
-  showcaseBumpCount     Int      @default(0)
-  showcaseDescription   String?
+  guildId                            String    @id
+  mentionLinksEnabled                Boolean   @default(false)
+  publicShowcaseEnabled              Boolean   @default(false)
+  verificationEnabled                Boolean   @default(false)
+  verificationRoleId                 String?
+  verificationPanelChannelId         String?
+  verificationPanelMessageId         String?
+  verificationLogChannelId           String?
+  verificationAccountAgeEnabled      Boolean   @default(true)
+  verificationAccountAgeDays         Int       @default(7)
+  verificationJoinBurstEnabled       Boolean   @default(true)
+  verificationJoinBurstCount         Int       @default(5)
+  verificationJoinBurstWindowMinutes Int       @default(5)
+  showcaseTags                       String[]  @default([])
+  showcaseChannelId                  String?
+  showcaseInviteCode                 String?
+  showcaseInviteCleanup              String[]  @default([])
+  showcaseBumpedAt                   DateTime?
+  showcaseBumpCount                  Int       @default(0)
+  showcaseDescription                String?
 
   showcaseBumps ShowcaseBump[]
+}
+
+model VerificationToken {
+  tokenHash  String    @id
+  guildId    String
+  userId     String
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  consumedAt DateTime?
+
+  @@index([expiresAt])
+  @@index([guildId, userId, createdAt])
+}
+
+model VerificationFlag {
+  id                     String    @id @default(uuid())
+  tokenHash              String    @unique
+  guildId                String
+  userId                 String
+  accountAgeDays         Int?
+  accountAgeLimitDays    Int?
+  joinBurstCount         Int?
+  joinBurstLimit         Int?
+  joinBurstWindowMinutes Int?
+  createdAt              DateTime  @default(now())
+  reviewedAt             DateTime?
+  reviewedBy             String?
+
+  @@index([guildId, reviewedAt, createdAt])
+  @@index([reviewedAt, createdAt])
 }
 
 model ShowcaseBump {

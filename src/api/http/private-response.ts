@@ -16,7 +16,7 @@ export const snowflake = (v: unknown) =>
 
 export function privateJson(result: Result) {
   return Response.json(
-    result.status === 200 ? { data: result.data } : { error: result.error },
+    result.status < 400 ? { data: result.data } : { error: result.error },
     { status: result.status, headers: result.headers },
   );
 }

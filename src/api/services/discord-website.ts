@@ -44,7 +44,10 @@ function cacheGuilds(userId: string, guilds: DashboardGuild[]) {
   guildCache.set(userId, { expiresAt: now + guildCacheTtl, guilds });
 }
 
-function isAllowedRedirectUri(value: string) {
+function isAllowedRedirectUri(
+  value: string,
+  callbackPath = "/api/auth/callback",
+) {
   let redirect: URL;
   try {
     redirect = new URL(value);
@@ -58,21 +61,28 @@ function isAllowedRedirectUri(value: string) {
     [websiteOrigin, "http://localhost:3000", "http://127.0.0.1:3000"].includes(
       redirect.origin,
     ) &&
-    redirect.pathname === "/api/auth/callback" &&
+    redirect.pathname === callbackPath &&
     !redirect.search &&
     !redirect.hash &&
     redirect.toString() === value
   );
 }
 
-export async function exchangeDiscordCode(body: Body) {
+export async function exchangeDiscordCode(
+  body: Body,
+  callbackPath = "/api/auth/callback",
+) {
   const code = str(body.code);
   const redirectUri = str(body.redirectUri);
   const clientId = process.env.DISCORD_CLIENT_ID;
   const clientSecret = process.env.DISCORD_CLIENT_SECRET;
   if (!clientId || !clientSecret)
     return fail(503, "Discord sign-in is not configured on the bot");
-  if (!code || code.length > 2048 || !isAllowedRedirectUri(redirectUri))
+  if (
+    !code ||
+    code.length > 2048 ||
+    !isAllowedRedirectUri(redirectUri, callbackPath)
+  )
     return fail(400, "Invalid Discord sign-in request");
 
   const tokenResponse = await fetch(`${discordApi}/oauth2/token`, {
@@ -134,6 +144,25 @@ export async function exchangeDiscordCode(body: Body) {
     accessToken: token.access_token,
     expiresIn: token.expires_in,
   });
+}
+
+export async function exchangeDiscordVerificationCode(body: Body) {
+  const result = await exchangeDiscordCode(body, "/api/verification/callback");
+  if (result.status !== 200) return result;
+  const data = result.data;
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !("user" in data) ||
+    !data.user ||
+    typeof data.user !== "object" ||
+    !("id" in data.user)
+  )
+    return fail(503, "Discord returned an invalid sign-in response");
+  const id = data.user.id;
+  if (typeof id !== "string" || !snowflake(id))
+    return fail(503, "Discord returned an invalid identity response");
+  return okay({ user: { id } });
 }
 
 async function loadDiscordUserGuilds(

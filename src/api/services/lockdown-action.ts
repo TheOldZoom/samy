@@ -16,6 +16,7 @@ import {
   restoreLock,
 } from "@/utils/permissionLocks";
 import { withModerationLock } from "@/utils/moderationLocks";
+import { runConcurrent } from "@/utils/runConcurrent";
 import { Container, Text, v2 } from "@/utils/ui/components";
 
 type LockdownResult =
@@ -33,9 +34,10 @@ type LockdownResult =
 
 async function resolveTargets(guild: Guild, channelIds: string[]) {
   const targets = new Map<string, GuildBasedChannel>();
+  const channels = await guild.channels.fetch();
 
   for (const channelId of channelIds) {
-    const channel = await guild.channels.fetch(channelId).catch(() => null);
+    const channel = channels.get(channelId);
     if (!channel) continue;
 
     targets.set(channel.id, channel);
@@ -76,6 +78,7 @@ export async function changeLockdown(
   moderator: User,
   requestedActive: boolean | undefined,
   reasonInput: string | null,
+  onProgress?: (completed: number, total: number) => void | Promise<void>,
 ): Promise<LockdownResult> {
   return withModerationLock(guild.id, guild.id, "lockdown", async () => {
     const stored = await prisma.lockdown.findUnique({
@@ -137,9 +140,12 @@ export async function changeLockdown(
     let noticesMissed = 0;
     let bypassed = 0;
 
-    for (const channel of targets.values()) {
-      if (!("permissionOverwrites" in channel)) continue;
-
+    const editableTargets = [...targets.values()].filter(
+      (channel) => "permissionOverwrites" in channel,
+    );
+    let completed = 0;
+    await onProgress?.(completed, editableTargets.length);
+    await runConcurrent(editableTargets, 4, async (channel) => {
       const targetRoles = lock
         ? roleIds
         : [
@@ -199,7 +205,9 @@ export async function changeLockdown(
         )
           noticesMissed++;
       }
-    }
+      completed++;
+      await onProgress?.(completed, editableTargets.length);
+    });
 
     const remaining = await prisma.permissionLockSnapshot.count({
       where: { guildId: guild.id, kind: "lockdown" },

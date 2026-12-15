@@ -18,9 +18,11 @@ import { guildCases } from "./guild-cases";
 import { guildData, invalidateGuildData } from "./guild-data";
 import { guildModerationRecords } from "./guild-moderation-records";
 import { changeLockdown } from "./lockdown-action";
-import { updateGuildSettings } from "./guild-settings";
+import { getModerationJob, queueModerationJob } from "./moderation-jobs";
+import { sendVerificationPanel, updateGuildSettings } from "./guild-settings";
 import { previewMemberMessage } from "./member-message-preview";
 import { publishMessage } from "./publish-message";
+import { listVerificationFlags, reviewVerificationFlag } from "./verification";
 
 export type GuildAction = {
   guildId: string;
@@ -52,6 +54,15 @@ export async function executeGuildAction(
     action.body.section === "lockdown"
   )
     return withModerationLock(guild.id, guild.id, "lockdown", () =>
+      executeForGuild(client, guild, action),
+    );
+  if (
+    (action.method === "PUT" &&
+      action.resource === "settings" &&
+      action.body.section === "verification") ||
+    (action.method === "POST" && action.resource === "verification-panel")
+  )
+    return withModerationLock(guild.id, guild.id, "verification-setup", () =>
       executeForGuild(client, guild, action),
     );
   return executeForGuild(client, guild, action);
@@ -91,6 +102,22 @@ async function executeForGuild(
   const isAdmin = member.permissions.has(PermissionFlagsBits.Administrator);
   if (action.method === "GET" && action.resource === "guild")
     return okay(await guildData(guild, isAdmin));
+  if (action.method === "GET" && action.resource === "moderation-jobs") {
+    const job = getModerationJob(guild.id, str(body.jobId));
+    return job ? okay(job) : fail(404, "Moderation job was not found");
+  }
+  if (action.method === "GET" && action.resource === "verification-flags")
+    return listVerificationFlags(guild.id);
+  if (action.method === "PUT" && action.resource === "verification-flags")
+    return reviewVerificationFlag(guild.id, action.userId, body);
+  if (action.method === "POST" && action.resource === "verification-panel") {
+    if (!isAdmin)
+      return fail(
+        403,
+        "Administrator permission is required to send a verification panel",
+      );
+    return sendVerificationPanel(client, guild);
+  }
   if (action.method === "POST" && action.resource === "lockdown") {
     if (!isAdmin)
       return fail(
@@ -99,30 +126,52 @@ async function executeForGuild(
       );
     if (typeof body.active !== "boolean")
       return fail(400, "Choose whether to enable or lift lockdown");
+    const active = body.active;
     const reason = typeof body.reason === "string" ? body.reason.trim() : null;
     if (reason && reason.length > 500)
       return fail(400, "Use 500 characters or fewer for the reason");
-    const result = await changeLockdown(
+    const job = queueModerationJob(
       client,
-      guild,
-      member.user,
-      body.active,
-      reason,
+      guild.id,
+      active ? "Lockdown" : "Restore permissions",
+      async (report) => {
+        const result = await changeLockdown(
+          client,
+          guild,
+          member.user,
+          active,
+          reason,
+          (completed, total) => report({ completed, total }),
+        );
+        if (!result.ok) throw new Error(result.message);
+        invalidateGuildData(guild);
+        const notices = [
+          result.failed
+            ? `${result.failed} channel${result.failed === 1 ? "" : "s"} could not be updated; check Samy's permissions.`
+            : null,
+          result.noticesMissed
+            ? `Samy could not post a notice in ${result.noticesMissed} channel${result.noticesMissed === 1 ? "" : "s"}.`
+            : null,
+          result.bypassed
+            ? `Other role or member-specific allows may still permit messages in ${result.bypassed} channel${result.bypassed === 1 ? "" : "s"}.`
+            : null,
+        ].filter(Boolean);
+        return notices.length ? notices.join(" ") : undefined;
+      },
     );
-    if (!result.ok) return fail(result.status, result.message);
-    invalidateGuildData(guild);
-    return okay(result);
+    return { status: 202, data: job };
   }
   if (action.method === "POST" && action.resource === "preview")
     return previewMemberMessage(guild, str(body.script));
   if (action.method === "POST" && action.resource === "messages")
     return publishMessage(client, guild, body);
   if (action.method === "PUT" && action.resource === "settings")
-    return saveSettings(guild, isAdmin, body, member);
+    return saveSettings(client, guild, isAdmin, body, member);
   return fail(405, "Method not allowed");
 }
 
 async function saveSettings(
+  client: Client,
   guild: Guild,
   isAdmin: boolean,
   body: Body,
@@ -130,7 +179,7 @@ async function saveSettings(
 ): Promise<Result> {
   let error: Result | undefined;
   try {
-    error = await updateGuildSettings(guild, isAdmin, body, member);
+    error = await updateGuildSettings(client, guild, isAdmin, body, member);
   } finally {
     invalidateGuildData(guild);
   }
