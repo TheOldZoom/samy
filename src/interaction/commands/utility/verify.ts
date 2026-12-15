@@ -18,7 +18,7 @@ export default new Command({
 
     await interaction.defer(true);
     const result = await issueVerificationToken(
-      interaction.guildId,
+      interaction.guild,
       interaction.user.id,
     );
     if (result.status !== 200) {
@@ -30,14 +30,22 @@ export default new Command({
       return;
     }
 
-    const { token, expiresAt } = result.data as {
+    const data = result.data as {
       token: string;
       expiresAt: string;
+      alreadyVerified?: boolean;
     };
+    if (data.alreadyVerified) {
+      await interaction.reply(
+        verificationResponse("You're already verified in this server."),
+      );
+      return;
+    }
+
     await interaction.reply(
       verificationResponse(
         "Open the button below and complete the check. When you return to Discord, Samy will add your role.",
-        { token, expiresAt },
+        { token: data.token, expiresAt: data.expiresAt },
       ),
     );
   },

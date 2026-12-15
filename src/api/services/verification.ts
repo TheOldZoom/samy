@@ -1,5 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
-import { ShardClientUtil, type Guild } from "discord.js";
+import {
+  DiscordAPIError,
+  RESTJSONErrorCodes,
+  ShardClientUtil,
+  type Guild,
+} from "discord.js";
 import type Client from "@/classes/Client";
 import prisma from "@/libs/Prisma";
 import {
@@ -50,9 +55,9 @@ function validToken(token: string) {
   return token.length >= 32 && token.length <= 128;
 }
 
-export async function issueVerificationToken(guildId: string, userId: string) {
+export async function issueVerificationToken(guild: Guild, userId: string) {
   const config = await prisma.guildConfig.findUnique({
-    where: { guildId },
+    where: { guildId: guild.id },
     select: {
       verificationEnabled: true,
       verificationRoleId: true,
@@ -61,15 +66,30 @@ export async function issueVerificationToken(guildId: string, userId: string) {
   if (!config?.verificationEnabled || !config.verificationRoleId)
     return fail(503, "This server has not finished configuring verification");
 
+  const member = await guild.members
+    .fetch({ user: userId, force: true })
+    .catch((error: unknown) => {
+      if (
+        error instanceof DiscordAPIError &&
+        error.code === RESTJSONErrorCodes.UnknownMember
+      )
+        return null;
+      throw error;
+    });
+  if (!member)
+    return fail(404, "You must still be a member of this server to verify");
+  if (member.roles.cache.has(config.verificationRoleId))
+    return okay({ alreadyVerified: true });
+
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + tokenLifetimeMs);
   await prisma.verificationToken.deleteMany({
-    where: { guildId, userId, consumedAt: null },
+    where: { guildId: guild.id, userId, consumedAt: null },
   });
   await prisma.verificationToken.create({
     data: {
       tokenHash: hashToken(token),
-      guildId,
+      guildId: guild.id,
       userId,
       expiresAt,
     },
