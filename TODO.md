@@ -2,164 +2,335 @@
 
 ## Core
 
-[x] Finish Prisma integration
-[x] Add graceful shutdown
-[x] Add Gateway error/reconnect handling
-[x] Finish interaction routing
-
-[x] Autocomplete
-[x] Buttons
-[x] Selects
-[x] Modals
-
-[x] Add cooldowns
+- [x] Finish Prisma integration
+- [x] Add graceful shutdown
+- [x] Add Gateway error/reconnect handling
+- [x] Finish interaction routing
+  - [x] Autocomplete
+  - [x] Buttons
+  - [x] Selects
+  - [x] Modals
+- [x] Add cooldowns
+- [ ] Implement command category architecture
+  - [ ] Define and register command categories
+  - [ ] Associate commands with categories
+  - [ ] Support category-based command discovery and filtering
+- [ ] Implement modular feature architecture
+  - [ ] Create a centralized module registry
+  - [ ] Support module initialization and cleanup
+  - [ ] Allow modules to register commands, events, and services
+  - [ ] Support module-specific configuration
+  - [ ] Support module dependencies
+  - [ ] Support per-server module activation and deactivation
+  - [ ] Support per-server command activation and deactivation
+  - [ ] Enforce module and command availability during execution
+  - [ ] Persist module and command settings in the database
+  - [ ] Synchronize configuration changes between the bot and dashboard
 
 ## Commands
 
 ### Utilities
 
-[x] `/ping` Check if the bot is online
-[ ] `/status` View the bot's current status
-[x] `/user` View information about a user
-[x] `/server` View information about the server
-[x] `/emoji` View information about an emoji
-[x] `/avatar` View a user's avatar
-[x] `/banner` View a user's banner
-[x] `/afk` Set or remove your AFK status
-[x] `/weather` Check the weather for a location
-[x] `/translate` Translate text between languages
-[x] `/calc` Calculate a mathematical expression
-[x] `/convert` Convert between units and currencies
-[x] `/timezone` Manage and compare timezones
-[x] `/shorten` Shorten or expand a URL
-[x] `/text` Encode and transform text
-[x] `base64` Encode or decode Base64 text
-[x] `hash` Generate a hash from text
-[x] `reverse` Reverse text
-[x] `mock` Generate mock text
-[x] `ascii` Convert text to ASCII
-[x] `/invites` View invite stats and the invite leaderboard
-[x] `/urban` Search Urban Dictionary
-[x] `/builder` Build a message
-[x] `/verify` Start or manage verification
-
-[ ] `/unicode` Search and inspect Unicode characters
-[x] `/color` View and convert colors
+- [x] `/ping` Check if the bot is online
+- [ ] `/status` View the bot's current status
+- [x] `/user` View information about a user
+- [x] `/server` View information about the server
+- [x] `/emoji` View information about an emoji
+- [x] `/avatar` View a user's avatar
+- [x] `/banner` View a user's banner
+- [x] `/afk` Set or remove your AFK status
+- [x] `/weather` Check the weather for a location
+- [x] `/translate` Translate text between languages
+- [x] `/calc` Calculate a mathematical expression
+- [x] `/convert` Convert between units and currencies
+- [x] `/timezone` Manage and compare timezones
+- [x] `/shorten` Shorten or expand a URL
+- [x] `/text` Encode and transform text
+  - [x] `base64` Encode or decode Base64 text
+  - [x] `hash` Generate a hash from text
+  - [x] `reverse` Reverse text
+  - [x] `mock` Generate mock text
+  - [x] `ascii` Convert text to ASCII
+- [x] `/invites` View invite stats and the invite leaderboard
+- [x] `/urban` Search Urban Dictionary
+- [x] `/builder` Build a message
+- [x] `/verify` Start or manage verification
+- [ ] `/unicode` Search and inspect Unicode characters
+- [x] `/color` View and convert colors
 
 ### Fun
 
-[x] `/fun` Random content and fun commands
-[x] `ship` Check the compatibility between two users
-[x] `joke` Get a random joke
-[x] `meme` Get a random meme
-[x] `dog` Get a random dog
-[x] `fact` Get a random fact
-[x] `cat` Get a random cat
-[ ] `/roll` Roll a random number
-[ ] `/coinflip` Flip a coin
-[ ] `/choose` Choose between multiple options
+- [x] `/fun` Random content and fun commands
+  - [x] `ship` Check the compatibility between two users
+  - [x] `joke` Get a random joke
+  - [x] `meme` Get a random meme
+  - [x] `dog` Get a random dog
+  - [x] `fact` Get a random fact
+  - [x] `cat` Get a random cat
+- [ ] `/roll` Roll a random number
+- [ ] `/coinflip` Flip a coin
+- [ ] `/choose` Choose between multiple options
 
 ### Social
 
-[x] `/family` Manage family relationships
-[x] `marry` Manage marriages between users
-[x] `adopt` Adopt a user
-[x] `related` Check related users
-[x] `unadopt` Remove an adoption
-[x] `tree` View a family tree
-[ ] `/hug` Hug a user
-[ ] `/pat` Pat a user
-[ ] `/wave` Wave at a user
-[ ] `/highfive` High-five a user
-[ ] `/birthday` Manage birthday settings
-[ ] `/confess` Send and manage anonymous confessions
+- [x] `/family` Manage family relationships
+  - [x] `marry` Manage marriages between users
+  - [x] `adopt` Adopt a user
+  - [x] `related` Check related users
+  - [x] `unadopt` Remove an adoption
+  - [x] `tree` View a family tree
+- [ ] `/hug` Hug a user
+- [ ] `/pat` Pat a user
+- [ ] `/wave` Wave at a user
+- [ ] `/highfive` High-five a user
+- [ ] `/birthday` Manage birthday settings
+- [ ] `/confess` Send and manage anonymous confessions
 
 ### Moderation
 
-[x] `/ban` Ban a user
-[x] `/unban` Unban a user
-[x] `/kick` Kick a user
-[x] `/mute` Temporarily mute a user
-[x] `/unmute` Remove a user's mute
-[x] `/imute` Manage indefinite mutes
-[x] `/iunmute` Remove an indefinite mute
-[x] `/rmute` Manage restricted mutes
-[x] `/runmute` Remove a restricted mute
-[x] `/jail` Jail a member
-[x] `/unjail` Release a member from jail
-[x] `/softban` Soft-ban a user
-[x] `/warn` Warn a user
-[x] `/warnings` List, remove, or clear warnings
-[x] `/cases` View moderation cases
-[x] `/notes` Manage member notes
-[x] `/purge` Delete messages
-[x] `/slowmode` Set channel slowmode
-[x] `/nick` Change a member's nickname
-[x] `/nuke` Recreate a channel
-[x] `/lock` Lock a channel
-[x] `/unlock` Unlock a channel
-[x] `/lockdown` Toggle server-wide lockdown
-[x] `/hide` Hide or unhide a channel
-[x] `/say` Send a message as the bot
+- [x] `/ban` Ban a user
+- [x] `/unban` Unban a user
+- [x] `/kick` Kick a user
+- [x] `/mute` Temporarily mute a user
+- [x] `/unmute` Remove a user's mute
+- [x] `/imute` Manage indefinite mutes
+- [x] `/iunmute` Remove an indefinite mute
+- [x] `/rmute` Manage restricted mutes
+- [x] `/runmute` Remove a restricted mute
+- [x] `/jail` Jail a member
+- [x] `/unjail` Release a member from jail
+- [x] `/softban` Soft-ban a user
+- [x] `/warn` Warn a user
+- [x] `/warnings` List, remove, or clear warnings
+- [x] `/cases` View moderation cases
+- [x] `/notes` Manage member notes
+- [x] `/purge` Delete messages
+- [x] `/slowmode` Set channel slowmode
+- [x] `/nick` Change a member's nickname
+- [x] `/nuke` Recreate a channel
+- [x] `/lock` Lock a channel
+- [x] `/unlock` Unlock a channel
+- [x] `/lockdown` Toggle server-wide lockdown
+- [x] `/hide` Hide or unhide a channel
+- [x] `/say` Send a message as the bot
 
 ### Server
 
-[x] `/config` Manage server configuration
-[x] `/bump` Bump the server
+- [x] `/config` Manage server configuration
+- [x] `/bump` Bump the server
 
 ### Integrations
 
-[ ] `/github` View GitHub users and repositories
-[ ] `/spotify` Search Spotify and view music
-[ ] `/steam` View Steam users and games
-[ ] `/chesscom` View Chess.com users and games
-[ ] `/lyrics` Search for song lyrics
-[ ] `/npm` Search and inspect npm packages
+- [ ] `/github` View GitHub users and repositories
+- [ ] `/spotify` Search Spotify and view music
+- [ ] `/steam` View Steam users and games
+- [ ] `/chesscom` View Chess.com users and games
+- [ ] `/lyrics` Search for song lyrics
+- [ ] `/npm` Search and inspect npm packages
 
-## Planned Features
+### Voice
 
-[ ] Join DMs with dashboard settings
+- [ ] `/tts` Manage text-to-speech
+  - [ ] `join` Join a voice channel
+  - [ ] `leave` Disconnect from a voice channel
+  - [ ] `say` Read text aloud
+  - [ ] `skip` Skip the current message
+  - [ ] `voice` Change your TTS voice
+  - [ ] `language` Change your TTS language
+  - [ ] `speed` Change your speaking speed
 
-- [ ] Enable or disable welcome DMs and configure their message in the dashboard
+## Modules
 
-[ ] Advanced leveling system with dashboard settings
+### Existing Features
 
-- [ ] Award XP for messages and voice activity, with configurable rates and server multiplier
-- [ ] Configure level-up announcements, destination channel, and message
-- [ ] Configure level role rewards, including stacked rewards, prestige roles, and XP boost roles
-- [ ] Exclude selected roles and channels from earning XP
-- [ ] Add advanced leveling features such as `/level`, `/credits`, and `/boosters`, with configurable rank cards
-- [ ] Add a leveling leaderboard accessible through a bot command and the website
-- [ ] Provide a clearly confirmed option to reset server XP
+- [ ] Migrate existing stateful features to the module architecture
+  - [ ] Moderation
+  - [ ] Verification
+  - [ ] Invite tracking
+  - [ ] AFK
+  - [ ] Family relationships
+  - [ ] Server bumping
+  - [ ] Mention links
 
-[ ] Boost thanks system with configurable dashboard messages and channel
+### Welcome DMs
 
-[ ] Sticky messages configurable per channel from the dashboard
+- [ ] Implement welcome DMs
+  - [ ] Enable or disable welcome DMs
+  - [ ] Configure welcome messages from the dashboard
 
-[ ] Social alerts for new posts from followed accounts on Kick, Reddit, TikTok, Twitch, X (Twitter) and YouTube
+### Leveling
 
-- [ ] Let servers add and manage accounts to follow and choose where notifications are sent
+- [ ] Implement an advanced leveling system
+  - [ ] Award XP for messages and voice activity, with configurable rates and server multiplier
+  - [ ] Configure level-up announcements, destination channel, and message
+  - [ ] Configure level role rewards, including stacked rewards, prestige roles, and XP boost roles
+  - [ ] Exclude selected roles and channels from earning XP
+  - [ ] Add advanced leveling features such as `/level`, `/credits`, and `/boosters`, with configurable rank cards
+  - [ ] Add a leveling leaderboard accessible through a bot command and the website
+  - [ ] Provide a clearly confirmed option to reset server XP
+  - [ ] Manage leveling settings from the dashboard
 
-[ ] Improve the mention-links system with dashboard controls
+### Boost Thanks
 
-- [ ] Add master and per-platform switches for supported link previews
-- [ ] Add user, role, and channel exclusion lists
-- [ ] Show a preview of how supported links will appear
+- [ ] Implement a server boost thanks system
+  - [ ] Configure boost thanks messages
+  - [ ] Configure the announcement channel
+  - [ ] Manage settings from the dashboard
 
-[ ] Anti-raid protection with configurable mass-join and new-account checks, logging, and trusted-user exceptions
+### Sticky Messages
 
-[ ] Ticket system with configurable panels, support roles, categories, open-ticket limits, claiming, and transcripts
+- [ ] Implement sticky messages
+  - [ ] Support channel-specific sticky messages
+  - [ ] Configure sticky messages from the dashboard
 
-[ ] Giveaway system with creation, entry, editing, cancellation, ending, and winner rerolls
+### Social Alerts
 
-[ ] Self-assignable role panels configurable from the dashboard
+- [ ] Implement social media notifications
+  - [ ] Kick
+  - [ ] Reddit
+  - [ ] TikTok
+  - [ ] Twitch
+  - [ ] X (Twitter)
+  - [ ] YouTube
+  - [ ] Let servers add and manage accounts to follow
+  - [ ] Configure notification channels and messages
+  - [ ] Manage followed accounts from the dashboard
 
-[ ] Autoroles to assign configured roles when members join
+### Mention Links
 
-- [ ] Support multiple roles and separate rules for human members and bots
-- [ ] Allow delayed assignment or assignment after verification
-- [ ] Configure eligible members and exclusions
-- [ ] Manage autorole rules from the dashboard
-- [ ] Validate role hierarchy and report assignment failures
+- [ ] Improve the existing mention-links system
+  - [ ] Add master and per-platform switches for supported link previews
+  - [ ] Add user, role, and channel exclusion lists
+  - [ ] Show a preview of how supported links will appear
+  - [ ] Manage settings from the dashboard
 
-[ ] User reminders with scheduling, listing, and cancellation
+### Anti-Raid
+
+- [ ] Implement anti-raid protection
+  - [ ] Configurable mass-join detection
+  - [ ] Configurable new-account checks
+  - [ ] Configurable mitigation actions
+  - [ ] Raid detection logging
+  - [ ] Trusted-user and role exceptions
+  - [ ] Manage settings from the dashboard
+
+### Tickets
+
+- [ ] Implement a ticket system
+  - [ ] Configurable ticket panels
+  - [ ] Configurable support roles and categories
+  - [ ] Open-ticket limits
+  - [ ] Ticket claiming
+  - [ ] Ticket transcripts
+  - [ ] Manage ticket settings and panels from the dashboard
+
+### Giveaways
+
+- [ ] Implement a giveaway system
+  - [ ] Giveaway creation
+  - [ ] Giveaway entry
+  - [ ] Giveaway editing
+  - [ ] Giveaway cancellation
+  - [ ] Automatic and manual ending
+  - [ ] Winner rerolls
+  - [ ] Manage giveaways from the dashboard
+
+### Self-Assignable Roles
+
+- [ ] Implement self-assignable role panels
+  - [ ] Support buttons and select menus
+  - [ ] Configure role panels from the dashboard
+
+### Autoroles
+
+- [ ] Implement automatic role assignment when members join
+  - [ ] Support multiple roles and separate rules for human members and bots
+  - [ ] Allow delayed assignment or assignment after verification
+  - [ ] Configure eligible members and exclusions
+  - [ ] Manage autorole rules from the dashboard
+  - [ ] Validate role hierarchy and report assignment failures
+
+### Reminders
+
+- [ ] Implement user reminders
+  - [ ] Schedule reminders
+  - [ ] List reminders
+  - [ ] Cancel reminders
+  - [ ] Persist reminders across bot restarts
+
+### Birthdays
+
+- [ ] Implement a birthday system
+  - [ ] Allow users to set or remove their birthdays
+  - [ ] Configure birthday announcements and channels
+  - [ ] Support birthday roles
+  - [ ] Support user timezones
+  - [ ] Manage settings from the dashboard
+
+### Confessions
+
+- [ ] Implement an anonymous confession system
+  - [ ] Configure confession channels
+  - [ ] Support anonymous submissions
+  - [ ] Support confession moderation and approval
+  - [ ] Add cooldowns and abuse prevention
+  - [ ] Manage settings from the dashboard
+
+### Text-to-Speech (TTS)
+
+- [ ] Implement a text-to-speech module
+  - [ ] Add Discord voice connection and audio playback support
+  - [ ] Implement a pluggable TTS provider architecture
+  - [ ] Support Google Text-to-Speech
+  - [ ] Support optional self-hosted TTS providers
+  - [ ] Configure dedicated TTS text channels
+  - [ ] Automatically read messages from configured channels
+  - [ ] Implement per-server audio queues
+  - [ ] Support multiple languages and voices
+  - [ ] Support per-user voice and speed preferences
+  - [ ] Support user, role, and channel restrictions
+  - [ ] Add configurable message length limits and cooldowns
+  - [ ] Filter URLs, mentions, emojis, and unsupported characters
+  - [ ] Support optional announcement of message authors
+  - [ ] Cache generated audio where appropriate
+  - [ ] Automatically disconnect when the voice channel is empty or inactive
+  - [ ] Handle voice reconnections and playback errors
+  - [ ] Manage TTS settings from the dashboard
+
+## Website & Dashboard
+
+### Module Management
+
+- [ ] Add a centralized module management page
+  - [ ] Display all available modules
+  - [ ] Enable or disable individual modules per server
+  - [ ] Display module names, descriptions, icons, and activation status
+  - [ ] Provide access to module-specific settings
+  - [ ] Display module dependencies and requirements
+  - [ ] Disable associated commands and functionality when a module is disabled
+  - [ ] Preserve module configuration when disabled
+  - [ ] Apply configuration changes without restarting the bot
+
+### Command Management
+
+- [ ] Add a centralized command management page
+  - [ ] Display all available commands grouped by category
+  - [ ] Enable or disable individual commands per server
+  - [ ] Enable or disable entire command categories
+  - [ ] Display command names, descriptions, and associated modules
+  - [ ] Support searching and filtering commands
+  - [ ] Support bulk command activation and deactivation
+  - [ ] Configure command-specific role and channel restrictions
+  - [ ] Configure command-specific cooldowns
+  - [ ] Indicate when a command is unavailable because its parent module is disabled
+  - [ ] Preserve individual command settings when a module or category is disabled
+  - [ ] Protect essential configuration commands from being disabled
+
+### Configuration Management
+
+- [ ] Synchronize dashboard settings with the bot in real time
+- [ ] Validate configuration changes on the backend
+- [ ] Enforce server management permissions
+- [ ] Record configuration changes in an audit log
+- [ ] Support resetting individual module settings to their defaults
+- [ ] Provide confirmation prompts for destructive actions
