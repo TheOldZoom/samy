@@ -33,11 +33,11 @@
 [x] `/timezone` Manage and compare timezones
 [x] `/shorten` Shorten or expand a URL
 [x] `/text` Encode and transform text
-  [x] `base64` Encode or decode Base64 text
-  [x] `hash` Generate a hash from text
-  [x] `reverse` Reverse text
-  [x] `mock` Generate mock text
-  [x] `ascii` Convert text to ASCII
+[x] `base64` Encode or decode Base64 text
+[x] `hash` Generate a hash from text
+[x] `reverse` Reverse text
+[x] `mock` Generate mock text
+[x] `ascii` Convert text to ASCII
 [x] `/invites` View invite stats and the invite leaderboard
 [x] `/urban` Search Urban Dictionary
 [x] `/builder` Build a message
@@ -49,12 +49,12 @@
 ### Fun
 
 [x] `/fun` Random content and fun commands
-  [x] `ship` Check the compatibility between two users
-  [x] `joke` Get a random joke
-  [x] `meme` Get a random meme
-  [x] `dog` Get a random dog
-  [x] `fact` Get a random fact
-  [x] `cat` Get a random cat
+[x] `ship` Check the compatibility between two users
+[x] `joke` Get a random joke
+[x] `meme` Get a random meme
+[x] `dog` Get a random dog
+[x] `fact` Get a random fact
+[x] `cat` Get a random cat
 [ ] `/roll` Roll a random number
 [ ] `/coinflip` Flip a coin
 [ ] `/choose` Choose between multiple options
@@ -62,11 +62,11 @@
 ### Social
 
 [x] `/family` Manage family relationships
-  [x] `marry` Manage marriages between users
-  [x] `adopt` Adopt a user
-  [x] `related` Check related users
-  [x] `unadopt` Remove an adoption
-  [x] `tree` View a family tree
+[x] `marry` Manage marriages between users
+[x] `adopt` Adopt a user
+[x] `related` Check related users
+[x] `unadopt` Remove an adoption
+[x] `tree` View a family tree
 [ ] `/hug` Hug a user
 [ ] `/pat` Pat a user
 [ ] `/wave` Wave at a user
@@ -119,25 +119,47 @@
 ## Planned Features
 
 [ ] Join DMs with dashboard settings
-  - [ ] Enable or disable welcome DMs and configure their message in the dashboard
+
+- [ ] Enable or disable welcome DMs and configure their message in the dashboard
 
 [ ] Advanced leveling system with dashboard settings
-  - [ ] Award XP for messages and voice activity, with configurable rates and server multiplier
-  - [ ] Configure level-up announcements, destination channel, and message
-  - [ ] Configure level role rewards, including stacked rewards, prestige roles, and XP boost roles
-  - [ ] Exclude selected roles and channels from earning XP
-  - [ ] Add advanced leveling features such as `/level`, `/credits`, and `/boosters`, with configurable rank cards
-  - [ ] Add a leveling leaderboard accessible through a bot command and the website
-  - [ ] Provide a clearly confirmed option to reset server XP
+
+- [ ] Award XP for messages and voice activity, with configurable rates and server multiplier
+- [ ] Configure level-up announcements, destination channel, and message
+- [ ] Configure level role rewards, including stacked rewards, prestige roles, and XP boost roles
+- [ ] Exclude selected roles and channels from earning XP
+- [ ] Add advanced leveling features such as `/level`, `/credits`, and `/boosters`, with configurable rank cards
+- [ ] Add a leveling leaderboard accessible through a bot command and the website
+- [ ] Provide a clearly confirmed option to reset server XP
 
 [ ] Boost thanks system with configurable dashboard messages and channel
 
 [ ] Sticky messages configurable per channel from the dashboard
 
-[ ] Social alerts for new posts from followed accounts on Kick, Reddit, TikTok, Twitch, and YouTube
-  - [ ] Let servers add and manage accounts to follow and choose where notifications are sent
+[ ] Social alerts for new posts from followed accounts on Kick, Reddit, TikTok, Twitch, X (Twitter) and YouTube
+
+- [ ] Let servers add and manage accounts to follow and choose where notifications are sent
 
 [ ] Improve the mention-links system with dashboard controls
-  - [ ] Add master and per-platform switches for supported link previews
-  - [ ] Add user, role, and channel exclusion lists
-  - [ ] Show a preview of how supported links will appear
+
+- [ ] Add master and per-platform switches for supported link previews
+- [ ] Add user, role, and channel exclusion lists
+- [ ] Show a preview of how supported links will appear
+
+[ ] Anti-raid protection with configurable mass-join and new-account checks, logging, and trusted-user exceptions
+
+[ ] Ticket system with configurable panels, support roles, categories, open-ticket limits, claiming, and transcripts
+
+[ ] Giveaway system with creation, entry, editing, cancellation, ending, and winner rerolls
+
+[ ] Self-assignable role panels configurable from the dashboard
+
+[ ] Autoroles to assign configured roles when members join
+
+- [ ] Support multiple roles and separate rules for human members and bots
+- [ ] Allow delayed assignment or assignment after verification
+- [ ] Configure eligible members and exclusions
+- [ ] Manage autorole rules from the dashboard
+- [ ] Validate role hierarchy and report assignment failures
+
+[ ] User reminders with scheduling, listing, and cancellation
