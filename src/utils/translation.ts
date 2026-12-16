@@ -1,3 +1,5 @@
+import prisma from "@/libs/Prisma";
+
 type TranslationResponse = {
   responseData?: { translatedText?: string; detectedLanguage?: string };
   responseStatus?: number | string;
@@ -15,7 +17,7 @@ const cache = new Map<
   { expiresAt: number; value: Promise<Translation> }
 >();
 
-const LANGUAGES = [
+export const LANGUAGES = [
   ["en", "English"],
   ["es", "Spanish"],
   ["fr", "French"],
@@ -156,4 +158,14 @@ export function translate(text: string, fromInput: string, toInput: string) {
   cache.set(key, { expiresAt: Date.now() + 30 * 60 * 1000, value });
   if (cache.size > 100) cache.delete(cache.keys().next().value!);
   return value;
+}
+
+export async function preferredLanguage(userId: string) {
+  const user = await prisma.user
+    .findUnique({
+      where: { id: userId },
+      select: { translateLanguage: true },
+    })
+    .catch(() => null);
+  return user?.translateLanguage ?? null;
 }

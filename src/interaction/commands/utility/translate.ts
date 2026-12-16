@@ -2,7 +2,11 @@ import { ApplicationCommandOptionType, escapeMarkdown } from "discord.js";
 import Command from "@/classes/Command";
 import { icons } from "@/utils/icons";
 import { failureResponse } from "@/utils/randomContent";
-import { suggestLanguages, translate } from "@/utils/translation";
+import {
+  preferredLanguage,
+  suggestLanguages,
+  translate,
+} from "@/utils/translation";
 import { Container, Text, v2 } from "@/utils/ui/components";
 
 export default new Command({
@@ -29,7 +33,8 @@ export default new Command({
     },
     {
       name: "to",
-      description: "Target language (defaults to English)",
+      description:
+        "Target language (defaults to your saved language or English)",
       type: ApplicationCommandOptionType.String,
       min_length: 2,
       max_length: 6,
@@ -68,6 +73,7 @@ export default new Command({
       "auto";
     const toInput =
       interaction.getOptionValue("to", ApplicationCommandOptionType.String) ??
+      (await preferredLanguage(interaction.user.id)) ??
       "en";
 
     try {

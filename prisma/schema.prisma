@@ -12,6 +12,7 @@ model User {
   username String
   avatar   String?
   timezone String?
+  translateLanguage String?
 
   marriageMembership MarriageMember?
   parentAdoptions    Adoption[]      @relation("AdoptionParent")
