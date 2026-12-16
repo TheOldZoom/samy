@@ -6,9 +6,17 @@ export type GuildEventInput = {
   type: string;
   actorId?: string | null;
   targetId?: string | null;
+  actorIsBot?: boolean;
+  targetIsBot?: boolean;
   channelId?: string | null;
   metadata?: Prisma.InputJsonValue;
 };
+
+export function isBotAnalyticsEvent(
+  event: Pick<GuildEventInput, "actorIsBot" | "targetIsBot">,
+) {
+  return event.actorIsBot === true || event.targetIsBot === true;
+}
 
 export class GuildEventBuffer {
   private queue: GuildEventInput[] = [];
@@ -45,12 +53,15 @@ export class GuildEventBuffer {
 export const analytics = new GuildEventBuffer();
 
 export async function recordGuildEvent(event: GuildEventInput) {
+  const { actorIsBot, targetIsBot, ...record } = event;
+  if (isBotAnalyticsEvent({ actorIsBot, targetIsBot })) return;
+
   const config = await prisma.guildConfig.findUnique({
     where: { guildId: event.guildId },
     select: { analyticsEnabled: true },
   });
   if (config?.analyticsEnabled === false) return;
-  analytics.enqueue(event);
+  analytics.enqueue(record);
 }
 
 export function startAnalytics() {

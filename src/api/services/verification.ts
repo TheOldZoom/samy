@@ -136,6 +136,7 @@ async function assignVerificationRole(
       type: "role_assigned",
       actorId: "verification",
       targetId: userId,
+      targetIsBot: member.user.bot,
       metadata: { roleId, flow: "verification" },
     });
     return "assigned";
@@ -162,6 +163,7 @@ async function assignVerificationRole(
         type: "role_assigned",
         actorId: "verification",
         targetId: context.userId,
+        targetIsBot: member.user.bot,
         metadata: { roleId: context.roleId, flow: "verification" },
       });
       return "assigned" as const;

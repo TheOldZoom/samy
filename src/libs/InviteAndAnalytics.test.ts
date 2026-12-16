@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { diffInviteUses } from "./InviteTracking";
-import { GuildEventBuffer } from "./Analytics";
+import { GuildEventBuffer, isBotAnalyticsEvent } from "./Analytics";
 
 describe("invite use diff", () => {
   test("finds the invite whose use count increased", () => {
@@ -26,6 +26,14 @@ describe("invite use diff", () => {
 });
 
 describe("guild event buffer", () => {
+  test("identifies bot activity for exclusion from analytics", () => {
+    expect(isBotAnalyticsEvent({ actorIsBot: true })).toBe(true);
+    expect(isBotAnalyticsEvent({ targetIsBot: true })).toBe(true);
+    expect(isBotAnalyticsEvent({ actorIsBot: false, targetIsBot: false })).toBe(
+      false,
+    );
+  });
+
   test("flushes at configured batch size", async () => {
     let flushed = 0;
     class TestBuffer extends GuildEventBuffer {

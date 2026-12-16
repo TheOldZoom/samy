@@ -20,6 +20,7 @@ export default new Event({
           guildId: interaction.guildId,
           type: "command_used",
           actorId: interaction.user.id,
+          actorIsBot: interaction.user.bot,
           metadata: { command: interaction.commandName, success },
         }).catch(() => null);
       }

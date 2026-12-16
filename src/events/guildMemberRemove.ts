@@ -68,6 +68,7 @@ export default new Event({
       guildId: member.guild.id,
       type: "member_leave",
       targetId: member.id,
+      targetIsBot: member.user.bot,
       metadata: {
         membershipSeconds: seconds,
         fake: inviteResult?.fake ?? false,

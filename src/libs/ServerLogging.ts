@@ -32,7 +32,7 @@ type Config = {
 const configCache = new Map<string, { config: Config; expiresAt: number }>();
 const messageCache = new Map<
   string,
-  Map<string, { content: string; expiresAt: number }>
+  Map<string, { content: string; authorIsBot: boolean; expiresAt: number }>
 >();
 const CACHE_TTL_MS = 30 * 60 * 1000;
 // Message text is retained in memory for 30 minutes, with a 2,000-entry cap per guild.
@@ -78,6 +78,7 @@ export async function cacheMessageContent(message: Message) {
   }
   cache.set(message.id, {
     content: message.content.slice(0, 4_000),
+    authorIsBot: message.author.bot,
     expiresAt: Date.now() + CACHE_TTL_MS,
   });
   if (cache.size > MAX_MESSAGE_CACHE_PER_GUILD) {
@@ -91,6 +92,16 @@ export function getCachedMessageContent(guildId: string, messageId: string) {
   const entry = cache?.get(messageId);
   if (!entry || entry.expiresAt < Date.now()) return null;
   return entry.content;
+}
+
+export function getCachedMessageAuthorIsBot(
+  guildId: string,
+  messageId: string,
+) {
+  const cache = messageCache.get(guildId);
+  const entry = cache?.get(messageId);
+  if (!entry || entry.expiresAt < Date.now()) return null;
+  return entry.authorIsBot;
 }
 
 export async function sendServerLog(

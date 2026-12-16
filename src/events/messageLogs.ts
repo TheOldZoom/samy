@@ -7,6 +7,7 @@ import {
 import Event from "@/classes/Event";
 import {
   cacheMessageContent,
+  getCachedMessageAuthorIsBot,
   getCachedMessageContent,
   sendServerLog,
 } from "@/libs/ServerLogging";
@@ -18,10 +19,15 @@ export default new Event({
     const full = message as Message | PartialMessage;
     if (!full.guild) return;
     const before = getCachedMessageContent(full.guild.id, full.id);
+    const authorIsBot =
+      full.author?.bot ??
+      getCachedMessageAuthorIsBot(full.guild.id, full.id) ??
+      false;
     await recordGuildEvent({
       guildId: full.guild.id,
       type: "message_delete",
       actorId: full.author?.id,
+      actorIsBot: authorIsBot,
       channelId: full.channelId,
       metadata: { count: 1 },
     });

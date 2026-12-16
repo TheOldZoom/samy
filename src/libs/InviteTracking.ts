@@ -8,7 +8,12 @@ import {
 import prisma from "@/libs/Prisma";
 import { recordGuildEvent } from "@/libs/Analytics";
 
-type InviteSnapshot = { code: string; uses: number; inviterId: string | null };
+type InviteSnapshot = {
+  code: string;
+  uses: number;
+  inviterId: string | null;
+  inviterIsBot?: boolean;
+};
 const snapshots = new Map<string, Map<string, InviteSnapshot>>();
 const joins = new Map<string, Map<string, string>>();
 
@@ -34,6 +39,7 @@ export async function refreshInviteCache(guild: Guild) {
       code: invite.code,
       uses: invite.uses ?? 0,
       inviterId: invite.inviter?.id ?? null,
+      inviterIsBot: invite.inviter?.bot ?? false,
     });
   }
   snapshots.set(guild.id, next);
@@ -51,6 +57,7 @@ export function updateInviteSnapshot(
       code: invite.code,
       uses: invite.uses ?? 0,
       inviterId: invite.inviter?.id ?? null,
+      inviterIsBot: invite.inviter?.bot ?? false,
     });
   snapshots.set(guild.id, cache);
 }
@@ -58,6 +65,7 @@ export function updateInviteSnapshot(
 export async function trackInviteJoin(guild: Guild, member: GuildMember) {
   let inviteCode: string | null = null;
   let inviterId: string | null = null;
+  let inviterIsBot = false;
   try {
     const previous = snapshots.get(guild.id);
     const current = await guild.invites.fetch().catch(() => null);
@@ -70,6 +78,7 @@ export async function trackInviteJoin(guild: Guild, member: GuildMember) {
             code: invite.code,
             uses: invite.uses ?? 0,
             inviterId: invite.inviter?.id ?? null,
+            inviterIsBot: invite.inviter?.bot ?? false,
           };
           break;
         }
@@ -77,6 +86,7 @@ export async function trackInviteJoin(guild: Guild, member: GuildMember) {
       if (changed) {
         inviteCode = changed.code;
         inviterId = changed.inviterId;
+        inviterIsBot = changed.inviterIsBot ?? false;
         previous.set(changed.code, changed);
       } else if (guild.vanityURLCode) {
         inviteCode = guild.vanityURLCode;
@@ -106,6 +116,8 @@ export async function trackInviteJoin(guild: Guild, member: GuildMember) {
     type: "invite_use",
     actorId: inviterId,
     targetId: member.id,
+    actorIsBot: inviterIsBot,
+    targetIsBot: member.user.bot,
     metadata: { inviteCode, vanity: false },
   });
   return { inviteCode, inviterId };

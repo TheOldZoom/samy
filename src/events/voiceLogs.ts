@@ -18,6 +18,7 @@ export default new Event({
         guildId: guild.id,
         type: "voice_join",
         actorId: member.id,
+        actorIsBot: member.user.bot,
         channelId: after.channelId,
         metadata: {},
       });
@@ -39,6 +40,7 @@ export default new Event({
         guildId: guild.id,
         type: "voice_leave",
         actorId: member.id,
+        actorIsBot: member.user.bot,
         channelId: before.channelId,
         metadata: { durationSeconds: duration },
       });

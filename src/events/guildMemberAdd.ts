@@ -17,6 +17,7 @@ export default new Event({
       guildId: member.guild.id,
       type: "member_join",
       targetId: member.id,
+      targetIsBot: member.user.bot,
       metadata: {
         inviteCode: invite.inviteCode,
         inviterId: invite.inviterId,

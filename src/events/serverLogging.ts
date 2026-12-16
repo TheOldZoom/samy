@@ -23,6 +23,7 @@ export default new Event({
       guildId: message.guild.id,
       type: "message_create",
       actorId: message.author.id,
+      actorIsBot: message.author.bot,
       channelId: message.channelId,
       metadata: { count: 1 },
     });
