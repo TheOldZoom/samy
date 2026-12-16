@@ -34,28 +34,14 @@ function verificationPanelPayload() {
       new Container()
         .text(
           Text(`-# ${icons.verified} · Verification`),
-          Text("## Verify your membership"),
+          Text("## Verify to get access"),
           Text(
-            "Complete a quick check on Samy's website to receive your verification role.",
+            "Click below and complete a quick check in your browser. Your role is added automatically.",
           ),
         )
         .separator(Separator())
-        .text(
-          Text(
-            "1. Select **Start verification** below.\n2. Open your private page and complete the check.\n3. Return to Discord; Samy will add your role.",
-          ),
-        )
-        .separator(Separator())
-        .text(
-          Text(
-            "-# No website account is needed. Your one-time link expires after 10 minutes.",
-          ),
-        )
-        .actionRow(
-          ActionRow(
-            Buttons.primary("Start verification", "verification:start"),
-          ),
-        ),
+        .text(Text("-# No account needed. Your link expires in 10 minutes."))
+        .actionRow(ActionRow(Buttons.primary("Verify", "verification:start"))),
     ),
     allowedMentions: { parse: [] },
   };

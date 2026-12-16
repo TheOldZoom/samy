@@ -23,7 +23,7 @@ export function verificationResponse(
 ) {
   const container = new Container().text(
     Text(`-# ${icons.verified} · Verification`),
-    Text(link ? "## Your verification page is ready" : `## ${message}`),
+    Text(link ? "## One more step" : `## ${message}`),
   );
 
   if (link) {
@@ -33,7 +33,7 @@ export function verificationResponse(
       .separator(Separator())
       .text(
         Text(
-          `This private link expires <t:${expiresAt}:R> and can only be used once.`,
+          `-# This link can only be used once and expires <t:${expiresAt}:R>.`,
         ),
       )
       .actionRow(
