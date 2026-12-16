@@ -134,6 +134,9 @@
 
 [ ] Sticky messages configurable per channel from the dashboard
 
+[ ] Social alerts for new posts from followed accounts on Kick, Reddit, TikTok, Twitch, and YouTube
+  - [ ] Let servers add and manage accounts to follow and choose where notifications are sent
+
 [ ] Improve the mention-links system with dashboard controls
   - [ ] Add master and per-platform switches for supported link previews
   - [ ] Add user, role, and channel exclusion lists
