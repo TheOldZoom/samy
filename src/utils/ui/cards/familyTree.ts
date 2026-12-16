@@ -1,3 +1,5 @@
+import path from "node:path";
+import { Resvg } from "@resvg/resvg-js";
 import sharp from "sharp";
 
 import type { FamilyEdge } from "@/utils/family";
@@ -5,6 +7,14 @@ import { cachedAvatarUrl, type CachedUser } from "@/utils/userCache";
 
 const AVATAR_SIZE = 72;
 const cache = new Map<string, Buffer>();
+const FONT = {
+  fontFiles: [
+    path.resolve("assets/fonts/Geist-Regular.ttf"),
+    path.resolve("assets/fonts/Geist-Bold.ttf"),
+  ],
+  loadSystemFonts: false,
+  defaultFontFamily: "Geist",
+};
 
 const escapeXml = (value: string) =>
   value
@@ -188,7 +198,7 @@ export async function renderFamilyTreeCard(
       `;
     })
     .join("");
-  const svg = Buffer.from(`
+  const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
       <defs>
         <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
@@ -205,9 +215,10 @@ export async function renderFamilyTreeCard(
       <circle cx="150" cy="${height - 32}" r="6" fill="#66c7ff"/><text x="164" y="${height - 26}" fill="#b8b4c2" font-family="Geist, sans-serif" font-size="16">Parent / child</text>
       <rect x="0.75" y="0.75" width="${width - 1.5}" height="${height - 1.5}" rx="27" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1.5"/>
     </svg>
-  `);
+  `;
   const avatars = await Promise.all(users.map(avatar));
-  const result = await sharp(svg)
+  const base = new Resvg(svg, { font: FONT }).render().asPng();
+  const result = await sharp(base)
     .composite(
       users.map((user, index) => {
         const position = positions.get(user.id)!;
