@@ -115,3 +115,26 @@
 [ ] `/chesscom` View Chess.com users and games
 [ ] `/lyrics` Search for song lyrics
 [ ] `/npm` Search and inspect npm packages
+
+## Planned Features
+
+[ ] Join DMs with dashboard settings
+  - [ ] Enable or disable welcome DMs and configure their message in the dashboard
+
+[ ] Advanced leveling system with dashboard settings
+  - [ ] Award XP for messages and voice activity, with configurable rates and server multiplier
+  - [ ] Configure level-up announcements, destination channel, and message
+  - [ ] Configure level role rewards, including stacked rewards, prestige roles, and XP boost roles
+  - [ ] Exclude selected roles and channels from earning XP
+  - [ ] Add advanced leveling features such as `/level`, `/credits`, and `/boosters`, with configurable rank cards
+  - [ ] Add a leveling leaderboard accessible through a bot command and the website
+  - [ ] Provide a clearly confirmed option to reset server XP
+
+[ ] Boost thanks system with configurable dashboard messages and channel
+
+[ ] Sticky messages configurable per channel from the dashboard
+
+[ ] Improve the mention-links system with dashboard controls
+  - [ ] Add master and per-platform switches for supported link previews
+  - [ ] Add user, role, and channel exclusion lists
+  - [ ] Show a preview of how supported links will appear
