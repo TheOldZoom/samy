@@ -19,10 +19,12 @@
 ### Utilities
 
 [x] `/ping` Check if the bot is online
-[x] `/status` View the bot's current status
+[ ] `/status` View the bot's current status
 [x] `/user` View information about a user
 [x] `/server` View information about the server
 [x] `/emoji` View information about an emoji
+[x] `/avatar` View a user's avatar
+[x] `/banner` View a user's banner
 [x] `/afk` Set or remove your AFK status
 [x] `/weather` Check the weather for a location
 [x] `/translate` Translate text between languages
@@ -31,38 +33,79 @@
 [x] `/timezone` Manage and compare timezones
 [x] `/shorten` Shorten or expand a URL
 [x] `/text` Encode and transform text
+  [x] `base64` Encode or decode Base64 text
+  [x] `hash` Generate a hash from text
+  [x] `reverse` Reverse text
+  [x] `mock` Generate mock text
+  [x] `ascii` Convert text to ASCII
 [x] `/invites` View invite stats and the invite leaderboard
-
-[x] `base64` Encode or decode Base64 text
-[x] `hash` Generate a hash from text
-[x] `reverse` Reverse text
-[x] `mock` Generate mock text
-[x] `ascii` Convert text to ASCII
+[x] `/urban` Search Urban Dictionary
+[x] `/builder` Build a message
+[x] `/verify` Start or manage verification
 
 [ ] `/unicode` Search and inspect Unicode characters
 [x] `/color` View and convert colors
 
 ### Fun
 
-[x] `/cat` Get a random cat
-[x] `/dog` Get a random dog
-[x] `/meme` Get a random meme
-[x] `/fact` Get a random fact
-[x] `/joke` Get a random joke
+[x] `/fun` Random content and fun commands
+  [x] `ship` Check the compatibility between two users
+  [x] `joke` Get a random joke
+  [x] `meme` Get a random meme
+  [x] `dog` Get a random dog
+  [x] `fact` Get a random fact
+  [x] `cat` Get a random cat
 [ ] `/roll` Roll a random number
 [ ] `/coinflip` Flip a coin
 [ ] `/choose` Choose between multiple options
 
 ### Social
 
-[x] `/ship` Check the compatibility between two users
-[x] `/marry` Manage marriages between users
+[x] `/family` Manage family relationships
+  [x] `marry` Manage marriages between users
+  [x] `adopt` Adopt a user
+  [x] `related` Check related users
+  [x] `unadopt` Remove an adoption
+  [x] `tree` View a family tree
 [ ] `/hug` Hug a user
 [ ] `/pat` Pat a user
 [ ] `/wave` Wave at a user
 [ ] `/highfive` High-five a user
 [ ] `/birthday` Manage birthday settings
 [ ] `/confess` Send and manage anonymous confessions
+
+### Moderation
+
+[x] `/ban` Ban a user
+[x] `/unban` Unban a user
+[x] `/kick` Kick a user
+[x] `/mute` Temporarily mute a user
+[x] `/unmute` Remove a user's mute
+[x] `/imute` Manage indefinite mutes
+[x] `/iunmute` Remove an indefinite mute
+[x] `/rmute` Manage restricted mutes
+[x] `/runmute` Remove a restricted mute
+[x] `/jail` Jail a member
+[x] `/unjail` Release a member from jail
+[x] `/softban` Soft-ban a user
+[x] `/warn` Warn a user
+[x] `/warnings` List, remove, or clear warnings
+[x] `/cases` View moderation cases
+[x] `/notes` Manage member notes
+[x] `/purge` Delete messages
+[x] `/slowmode` Set channel slowmode
+[x] `/nick` Change a member's nickname
+[x] `/nuke` Recreate a channel
+[x] `/lock` Lock a channel
+[x] `/unlock` Unlock a channel
+[x] `/lockdown` Toggle server-wide lockdown
+[x] `/hide` Hide or unhide a channel
+[x] `/say` Send a message as the bot
+
+### Server
+
+[x] `/config` Manage server configuration
+[x] `/bump` Bump the server
 
 ### Integrations
 
@@ -72,18 +115,3 @@
 [ ] `/chesscom` View Chess.com users and games
 [ ] `/lyrics` Search for song lyrics
 [ ] `/npm` Search and inspect npm packages
-[ ] `/urban` Search Urban Dictionary
-
-### Samy
-
-[ ] `/samy` Interact with the bot's features
-
-[ ] `about` Learn about the bot
-[ ] `photo` Get a photo of Samy
-[ ] `fact` Get a random fact about Samy
-[ ] `pet` Pet Samy
-[ ] `stats` View the bot's statistics
-
-## Final
-
-[ ] Add README

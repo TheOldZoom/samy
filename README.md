@@ -63,10 +63,6 @@ For the full command list, visit the [Samy command documentation](https://samy.z
 
 The public website API, opt-in server showcase, and deployment settings are documented in [docs/website-api.md](docs/website-api.md).
 
-The website's Discord OAuth exchange, user-server lookup, and member verification run through the bot API. Set `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` on the bot, and configure the same `DISCORD_CLIENT_ID` on the website for browser redirects. When using Docker Compose, put the bot credentials in the project `.env`; Compose forwards them to the bot container. These private routes require `WEBSITE_API_SECRET`; set the same random secret (at least 24 characters) as `BOT_API_SECRET` on the website. Other private website API routes accept requests without a key when it is unset, so keep the API bound to loopback or a trusted private network.
-
-Member verification is configured with `/config verification` or the website dashboard. Members can use `/verify` or click the button in a standalone verification message posted from the dashboard; saving the panel channel does not post it, and it is not included in join or welcome messages. Samy privately returns a single-use website link. The website requires Cloudflare Turnstile and Discord identity confirmation before the bot assigns the configured role. Set Turnstile keys on the website and register `/api/verification/callback` in Discord OAuth settings. See [website API documentation](docs/website-api.md) for the private verification endpoints and configuration details.
-
 For information about building embeds and Components V2 messages, see the [scripting guide](docs/scripting.md).
 
 ## Contributing
