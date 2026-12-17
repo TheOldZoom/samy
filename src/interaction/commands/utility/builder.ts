@@ -51,6 +51,15 @@ export default new Command({
       allowedMentions: { parse: [] },
     });
 
+    if (built.message.limits) {
+      const { components, text, images } = built.message.limits;
+      await interaction.followUp({
+        content: `Components: ${components.current}/${components.max} • Text: ${text.current}/${text.max} • Images: ${images.current}/${images.max}`,
+        ephemeral: true,
+        allowedMentions: { parse: [] },
+      });
+    }
+
     await recordGuildEvent({
       guildId: interaction.guildId!,
       type: "bot_message_sent",
