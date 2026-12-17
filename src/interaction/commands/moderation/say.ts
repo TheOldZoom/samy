@@ -14,7 +14,8 @@ import {
   scheduleMessageDeletion,
   type ScriptMessageKind,
 } from "@/libs/scripting";
-import { recordGuildEvent } from "@/libs/Analytics";
+import { sendServerLog } from "@/libs/ServerLogging";
+import { icons } from "@/utils/icons";
 
 const CONFIRMATION: Record<ScriptMessageKind, string> = {
   text: "Message sent.",
@@ -113,13 +114,19 @@ export default new Command({
 
     scheduleMessageDeletion(() => sent.delete(), deleteMs);
 
-    await recordGuildEvent({
-      guildId: interaction.guildId!,
-      type: "bot_message_sent",
+    await sendServerLog(client, interaction.guild!, {
+      category: "moderation",
+      action: "info",
+      title: "Bot message sent via say",
+      icon: icons.bots,
       actorId: interaction.user.id,
-      targetId: null,
       channelId: target.id,
-      metadata: { command: "say", kind },
+      fields: [
+        { label: "Command", value: "/say", block: true },
+        { label: "Kind", value: kind, block: true },
+        { label: "Channel", value: `<#${target.id}>`, block: true },
+      ],
+      botAction: true,
     });
 
     await interaction.reply({

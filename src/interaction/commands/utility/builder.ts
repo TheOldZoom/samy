@@ -7,7 +7,8 @@ import {
   replaceVariables,
   scheduleMessageDeletion,
 } from "@/libs/scripting";
-import { recordGuildEvent } from "@/libs/Analytics";
+import { sendServerLog } from "@/libs/ServerLogging";
+import { icons } from "@/utils/icons";
 
 export default new Command({
   name: "builder",
@@ -60,13 +61,19 @@ export default new Command({
       });
     }
 
-    await recordGuildEvent({
-      guildId: interaction.guildId!,
-      type: "bot_message_sent",
+    await sendServerLog(client, interaction.guild!, {
+      category: "moderation",
+      action: "info",
+      title: "Bot message sent via builder",
+      icon: icons.bots,
       actorId: interaction.user.id,
-      targetId: null,
       channelId: interaction.channelId,
-      metadata: { command: "builder", kind: built.message.kind },
+      fields: [
+        { label: "Command", value: "/builder", block: true },
+        { label: "Kind", value: built.message.kind, block: true },
+        { label: "Channel", value: `<#${interaction.channelId}>`, block: true },
+      ],
+      botAction: true,
     });
 
     scheduleMessageDeletion(

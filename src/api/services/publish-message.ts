@@ -1,7 +1,8 @@
 import { ChannelType, PermissionFlagsBits, type Guild } from "discord.js";
 import type Client from "@/classes/Client";
 import { buildScriptMessage } from "@/libs/scripting";
-import { recordGuildEvent } from "@/libs/Analytics";
+import { sendServerLog } from "@/libs/ServerLogging";
+import { icons } from "@/utils/icons";
 import {
   fail,
   okay,
@@ -64,13 +65,19 @@ export async function publishMessage(
     });
 
     if (userId) {
-      await recordGuildEvent({
-        guildId: guild.id,
-        type: "bot_message_sent",
+      await sendServerLog(client, guild, {
+        category: "moderation",
+        action: "info",
+        title: "Bot message published from dashboard",
+        icon: icons.bots,
         actorId: userId,
-        targetId: null,
         channelId: channel.id,
-        metadata: { source: "website_publish", kind: built.message.kind },
+        fields: [
+          { label: "Source", value: "Website Dashboard", block: true },
+          { label: "Kind", value: built.message.kind, block: true },
+          { label: "Channel", value: `<#${channel.id}>`, block: true },
+        ],
+        botAction: true,
       });
     }
 
