@@ -1,6 +1,7 @@
 import { ChannelType, PermissionFlagsBits, type Guild } from "discord.js";
 import type Client from "@/classes/Client";
 import { buildScriptMessage } from "@/libs/scripting";
+import { recordGuildEvent } from "@/libs/Analytics";
 import {
   fail,
   okay,
@@ -11,7 +12,12 @@ import {
 
 const publishCooldownSeconds = 5;
 
-export async function publishMessage(client: Client, guild: Guild, body: Body) {
+export async function publishMessage(
+  client: Client,
+  guild: Guild,
+  body: Body,
+  userId?: string,
+) {
   const channelId = str(body.channelId),
     script = str(body.script);
   if (!snowflake(channelId) || !script || script.length > 16000)
@@ -56,6 +62,18 @@ export async function publishMessage(client: Client, guild: Guild, body: Body) {
       ...built.message.body,
       allowedMentions: { parse: [] },
     });
+
+    if (userId) {
+      await recordGuildEvent({
+        guildId: guild.id,
+        type: "bot_message_sent",
+        actorId: userId,
+        targetId: null,
+        channelId: channel.id,
+        metadata: { source: "website_publish", kind: built.message.kind },
+      });
+    }
+
     return okay({
       id: sent.id,
       channelId,

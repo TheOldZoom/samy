@@ -7,6 +7,7 @@ import {
   replaceVariables,
   scheduleMessageDeletion,
 } from "@/libs/scripting";
+import { recordGuildEvent } from "@/libs/Analytics";
 
 export default new Command({
   name: "builder",
@@ -48,6 +49,15 @@ export default new Command({
     await interaction.reply({
       ...(built.message.body as Record<string, unknown>),
       allowedMentions: { parse: [] },
+    });
+
+    await recordGuildEvent({
+      guildId: interaction.guildId!,
+      type: "bot_message_sent",
+      actorId: interaction.user.id,
+      targetId: null,
+      channelId: interaction.channelId,
+      metadata: { command: "builder", kind: built.message.kind },
     });
 
     scheduleMessageDeletion(

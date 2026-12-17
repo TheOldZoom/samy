@@ -217,7 +217,7 @@ async function executeForGuild(
   if (action.method === "POST" && action.resource === "invoke-test")
     return sendInvokeTest(client, guild, member, body);
   if (action.method === "POST" && action.resource === "messages")
-    return publishMessage(client, guild, body);
+    return publishMessage(client, guild, body, member.user.id);
   if (action.method === "PUT" && action.resource === "settings")
     return saveSettings(client, guild, isAdmin, body, member);
   return fail(405, "Method not allowed");
