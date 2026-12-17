@@ -21,6 +21,7 @@ import { changeLockdown } from "./lockdown-action";
 import { getModerationJob, queueModerationJob } from "./moderation-jobs";
 import { sendVerificationPanel, updateGuildSettings } from "./guild-settings";
 import { previewMemberMessage } from "./member-message-preview";
+import { previewInvokeMessage, sendInvokeTest } from "./invoke-message";
 import { publishMessage } from "./publish-message";
 import { listVerificationFlags, reviewVerificationFlag } from "./verification";
 import {
@@ -211,6 +212,10 @@ async function executeForGuild(
   }
   if (action.method === "POST" && action.resource === "preview")
     return previewMemberMessage(guild, str(body.script));
+  if (action.method === "POST" && action.resource === "invoke-preview")
+    return previewInvokeMessage(guild, body, member.user);
+  if (action.method === "POST" && action.resource === "invoke-test")
+    return sendInvokeTest(client, guild, member, body);
   if (action.method === "POST" && action.resource === "messages")
     return publishMessage(client, guild, body);
   if (action.method === "PUT" && action.resource === "settings")

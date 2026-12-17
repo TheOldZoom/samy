@@ -14,6 +14,7 @@ async function loadGuildData(guild: Guild) {
     bot,
     general,
     moderation,
+    invokeMessages,
     welcome,
     leave,
     lockdownChannels,
@@ -25,6 +26,10 @@ async function loadGuildData(guild: Guild) {
     guild.members.fetchMe({ force: true }),
     prisma.guildConfig.findUnique({ where: { guildId: guild.id } }),
     prisma.moderationConfig.findUnique({ where: { guildId: guild.id } }),
+    prisma.invokeMessage.findMany({
+      where: { guildId: guild.id },
+      select: { target: true, type: true, message: true },
+    }),
     prisma.welcome.findMany({ where: { guildId: guild.id } }),
     prisma.leave.findMany({ where: { guildId: guild.id } }),
     prisma.lockdownChannel.findMany({ where: { guildId: guild.id } }),
@@ -124,6 +129,11 @@ async function loadGuildData(guild: Guild) {
         message: x.message,
       })),
       leave: leave.map((x) => ({ channelId: x.channelId, message: x.message })),
+      invoke: invokeMessages.map(({ target, type, message }) => ({
+        target,
+        type,
+        message,
+      })),
       moderation: {
         imageMuteRoleId: moderation?.imageMuteRoleId ?? null,
         reactionMuteRoleId: moderation?.reactionMuteRoleId ?? null,

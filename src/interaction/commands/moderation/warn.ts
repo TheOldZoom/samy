@@ -8,6 +8,7 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
 export default new Command({
   name: "warn",
   description: "Warn a member.",
@@ -72,10 +73,18 @@ export default new Command({
       reason,
       record.number,
     );
-    await interaction.reply(
-      response(
-        `Warned **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
-      ),
+    await replyWithInvokeMessage(
+      interaction,
+      "warn",
+      {
+        guild: interaction.guild,
+        user: member.user,
+        reason,
+        caseNumber: record.number,
+        action: "warning",
+        moderator: interaction.user,
+      },
+      `Warned **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
     );
   },
 });

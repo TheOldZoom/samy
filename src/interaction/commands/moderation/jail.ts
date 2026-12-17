@@ -12,6 +12,10 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import {
+  replyWithInvokeMessage,
+  sendJailChannelInvokeMessage,
+} from "@/utils/invokeResponses";
 
 export default new Command({
   name: "jail",
@@ -36,7 +40,7 @@ export default new Command({
       type: ApplicationCommandOptionType.String,
     },
   ],
-  async execute(_client, interaction) {
+  async execute(client, interaction) {
     if (!interaction.guild) return;
     await interaction.defer();
 
@@ -127,7 +131,7 @@ export default new Command({
               ),
             );
           } catch (error) {
-            _client.logger.warn(
+            client.logger.warn(
               { err: error, guildId: interaction.guild!.id },
               "Could not update jail progress",
             );
@@ -201,10 +205,32 @@ export default new Command({
       record.number,
       durationMs ? msToHuman(durationMs) : undefined,
     );
-    await interaction.reply(
-      response(
-        `Jailed **${member.user.tag}**${durationMs ? ` for **${msToHuman(durationMs)}**` : ""} · Case **#${record.number}**\nReason: ${reason}`,
-      ),
+    await sendJailChannelInvokeMessage(
+      client,
+      interaction.guild,
+      config.jailChannelId,
+      {
+        user: member.user,
+        reason,
+        caseNumber: record.number,
+        duration: durationMs ? msToHuman(durationMs) : null,
+        action: "jail",
+        moderator: interaction.user,
+      },
+    );
+    await replyWithInvokeMessage(
+      interaction,
+      "jail",
+      {
+        guild: interaction.guild,
+        user: member.user,
+        reason,
+        caseNumber: record.number,
+        duration: durationMs ? msToHuman(durationMs) : null,
+        action: "jail",
+        moderator: interaction.user,
+      },
+      `Jailed **${member.user.tag}**${durationMs ? ` for **${msToHuman(durationMs)}**` : ""} · Case **#${record.number}**\nReason: ${reason}`,
     );
   },
 });

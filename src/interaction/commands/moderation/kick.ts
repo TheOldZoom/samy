@@ -7,6 +7,7 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
 export default new Command({
   name: "kick",
   description: "Kick a member.",
@@ -64,10 +65,18 @@ export default new Command({
       reason,
     });
     await notify(member.user, interaction.guild, "kick", reason, record.number);
-    await interaction.reply(
-      response(
-        `Kicked **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
-      ),
+    await replyWithInvokeMessage(
+      interaction,
+      "kick",
+      {
+        guild: interaction.guild,
+        user: member.user,
+        reason,
+        caseNumber: record.number,
+        action: "kick",
+        moderator: interaction.user,
+      },
+      `Kicked **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
     );
   },
 });

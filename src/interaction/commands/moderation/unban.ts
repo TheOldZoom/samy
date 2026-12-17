@@ -8,6 +8,7 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
 
 export default new Command({
   name: "unban",
@@ -74,10 +75,18 @@ export default new Command({
       reason,
     });
     await notify(ban.user, interaction.guild, "unban", reason, record.number);
-    await interaction.reply(
-      response(
-        `Unbanned **${ban.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
-      ),
+    await replyWithInvokeMessage(
+      interaction,
+      "unban",
+      {
+        guild: interaction.guild,
+        user: ban.user,
+        reason,
+        caseNumber: record.number,
+        action: "unban",
+        moderator: interaction.user,
+      },
+      `Unbanned **${ban.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
     );
   },
 });

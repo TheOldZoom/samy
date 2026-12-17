@@ -25,6 +25,7 @@ export {
   getVariableSource,
   needsGuildData,
   replaceVariables,
+  toVariableMember,
 } from "./variables";
 export type { VariableMember, VariableSource } from "./variables";
 export {

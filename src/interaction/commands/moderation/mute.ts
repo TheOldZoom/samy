@@ -8,6 +8,7 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
 export default new Command({
   name: "mute",
   description: "mute a member.",
@@ -89,10 +90,19 @@ export default new Command({
       record.number,
       msToHuman(duration),
     );
-    await interaction.reply(
-      response(
-        `Muted **${member.user.tag}** for **${msToHuman(duration)}** · Case **#${record.number}**\nReason: ${reason}`,
-      ),
+    await replyWithInvokeMessage(
+      interaction,
+      "mute",
+      {
+        guild: interaction.guild,
+        user: member.user,
+        reason,
+        caseNumber: record.number,
+        duration: msToHuman(duration),
+        action: "timeout",
+        moderator: interaction.user,
+      },
+      `Muted **${member.user.tag}** for **${msToHuman(duration)}** · Case **#${record.number}**\nReason: ${reason}`,
     );
   },
 });

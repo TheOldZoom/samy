@@ -10,6 +10,7 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
 export function muteCommand(kind: "imute" | "rmute") {
   const label = kind === "imute" ? "image mute" : "reaction mute";
   return new Command({
@@ -132,10 +133,19 @@ export function muteCommand(kind: "imute" | "rmute") {
         record.number,
         durationMs ? msToHuman(durationMs) : undefined,
       );
-      await interaction.reply(
-        response(
-          `Applied ${label} to **${member.user.tag}**${durationMs ? ` for **${msToHuman(durationMs)}**` : ""} · Case **#${record.number}**\nReason: ${reason}`,
-        ),
+      await replyWithInvokeMessage(
+        interaction,
+        "mute",
+        {
+          guild: interaction.guild,
+          user: member.user,
+          reason,
+          caseNumber: record.number,
+          duration: durationMs ? msToHuman(durationMs) : null,
+          action: label,
+          moderator: interaction.user,
+        },
+        `Applied ${label} to **${member.user.tag}**${durationMs ? ` for **${msToHuman(durationMs)}**` : ""} · Case **#${record.number}**\nReason: ${reason}`,
       );
     },
   });

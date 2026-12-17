@@ -20,6 +20,14 @@ import {
 import { withModerationLock } from "@/utils/moderationLocks";
 import { previewMemberMessage } from "./member-message-preview";
 import {
+  buildInvokeMessage,
+  isInvokeTarget,
+  isInvokeTypeForTarget,
+  removeInvokeMessage,
+  sampleInvokeContext,
+  saveInvokeMessage,
+} from "@/libs/invokeMessages";
+import {
   muteRole,
   ensureJailPermissions,
 } from "@/interaction/config/moderation";
@@ -260,6 +268,33 @@ export async function updateGuildSettings(
           update: { message },
         });
       }
+    }
+  } else if (section === "invoke") {
+    const targetValue = str(body.target);
+    const typeValue = str(body.type);
+    const action = str(body.action);
+    const message = str(body.message).trim();
+    if (
+      !isInvokeTarget(targetValue) ||
+      !isInvokeTypeForTarget(targetValue, typeValue) ||
+      (action !== "upsert" && action !== "remove")
+    )
+      return fail(400, "Invalid invoke message setting");
+    if (action === "remove") {
+      await removeInvokeMessage(guild.id, targetValue, typeValue);
+    } else {
+      if (!message || message.length > 16000)
+        return fail(
+          400,
+          "Enter a message script between 1 and 16,000 characters",
+        );
+      const built = buildInvokeMessage(
+        message,
+        sampleInvokeContext(guild, typeValue, member.user),
+        { dmFooter: targetValue === "dm" },
+      );
+      if (!built.success) return fail(400, built.error);
+      await saveInvokeMessage(guild.id, targetValue, typeValue, message);
     }
   } else if (section === "moderation") {
     if (!isAdmin) return fail(403, "Administrator permission is required");

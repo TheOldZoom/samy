@@ -36,6 +36,7 @@ export interface VariableSource {
   >;
   guild?: APIGuild | null;
   member?: VariableMember | null;
+  extra?: Record<string, string | number | null | undefined>;
 }
 
 export function needsGuildData(content: string): boolean {
@@ -64,18 +65,24 @@ export async function getVariableSource(
   return { user, member, guild };
 }
 
+export function toVariableMember(
+  member: GuildMember | PartialGuildMember,
+): VariableMember {
+  return {
+    nick: member.nickname,
+    roles: [...member.roles.cache.keys()],
+    joined_at: member.joinedAt?.toISOString() ?? null,
+    premium_since: member.premiumSince?.toISOString() ?? null,
+  };
+}
+
 export function getMemberVariableSource(
   member: GuildMember | PartialGuildMember,
   content: string,
 ): VariableSource {
   return {
     user: member.user,
-    member: {
-      nick: member.nickname,
-      roles: [...member.roles.cache.keys()],
-      joined_at: member.joinedAt?.toISOString() ?? null,
-      premium_since: member.premiumSince?.toISOString() ?? null,
-    },
+    member: toVariableMember(member),
     guild: needsGuildData(content) ? toVariableGuild(member.guild) : null,
   };
 }
@@ -142,7 +149,7 @@ function normalizeMember(
 
 export function replaceVariables(
   content: string,
-  { user, guild = null, member = null }: VariableSource,
+  { user, guild = null, member = null, extra = {} }: VariableSource,
 ): string {
   const displayName = user.globalName ?? user.username;
   const memberName = member?.nick ?? displayName;
@@ -175,6 +182,22 @@ export function replaceVariables(
     "{user.createdtimestamp}": unixSeconds(userCreatedAt).toString(),
     "{user.bot}": user.bot ? "Yes" : "No",
 
+    // Aliases
+    "{user.globalname}": displayName,
+    "{user.name}": user.username,
+    "{member.name}": memberName,
+
+    // Invoke/moderation variables (populated via extra in invoke context)
+    "{reason}": "",
+    "{case}": "",
+    "{case.number}": "",
+    "{duration}": "",
+    "{action}": "",
+    "{action.label}": "",
+    "{moderator}": "",
+    "{moderator.username}": "",
+    "{moderator.displayname}": "",
+
     "{member.nickname}": memberName,
     "{member.displayname}": memberName,
     "{member.mention}": mention,
@@ -185,6 +208,7 @@ export function replaceVariables(
       member && guild ? (highestRole(member, guild)?.name ?? "") : "",
     "{member.boosting}": member?.premium_since ? "Yes" : "No",
 
+    "{guild}": guild?.name ?? "DM",
     "{guild.name}": guild?.name ?? "DM",
     "{server}": guild?.name ?? "DM",
     "{guild.id}": guild?.id ?? "",
@@ -217,6 +241,11 @@ export function replaceVariables(
     "{date}": dynamicTimestamp(new Date(), "d"),
     "{time}": dynamicTimestamp(new Date(), "t"),
   };
+
+  for (const [key, value] of Object.entries(extra)) {
+    const token = key.startsWith("{") ? key : `{${key}}`;
+    variables[token] = value == null ? "" : String(value);
+  }
 
   let result = content;
 

@@ -8,6 +8,7 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
 
 export default new Command({
   name: "softban",
@@ -133,10 +134,18 @@ export default new Command({
         ),
       );
 
-    await interaction.reply(
-      response(
-        `Softbanned **${user.tag}** · deleted **${days}d** of messages · Case **#${record.number}**\nReason: ${reason}`,
-      ),
+    await replyWithInvokeMessage(
+      interaction,
+      "ban",
+      {
+        guild: interaction.guild,
+        user,
+        reason,
+        caseNumber: record.number,
+        action: "softban",
+        moderator: interaction.user,
+      },
+      `Softbanned **${user.tag}** · deleted **${days}d** of messages · Case **#${record.number}**\nReason: ${reason}`,
     );
   },
 });

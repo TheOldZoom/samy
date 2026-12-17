@@ -9,6 +9,7 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
 
 export function unmuteRoleCommand(kind: "imute" | "rmute") {
   const name = kind === "imute" ? "iunmute" : "runmute";
@@ -90,10 +91,18 @@ export function unmuteRoleCommand(kind: "imute" | "rmute") {
         reason,
         record.number,
       );
-      await interaction.reply(
-        response(
-          `Removed ${label} from **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
-        ),
+      await replyWithInvokeMessage(
+        interaction,
+        "unmute",
+        {
+          guild: interaction.guild,
+          user: member.user,
+          reason,
+          caseNumber: record.number,
+          action: `${label} removed`,
+          moderator: interaction.user,
+        },
+        `Removed ${label} from **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
       );
     },
   });

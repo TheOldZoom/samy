@@ -8,6 +8,13 @@ import type Client from "@/classes/Client";
 import prisma from "@/libs/Prisma";
 import { icons } from "@/utils/icons";
 import { Container, Text, v2 } from "@/utils/ui/components";
+import {
+  appendDmSourceFooter,
+  getInvokeMessage,
+  invokeTypeFromAction,
+  renderInvokeMessage,
+  type InvokeMessageContext,
+} from "@/libs/invokeMessages";
 import { cacheDiscordUsers } from "@/utils/userCache";
 import { recordGuildEvent } from "@/libs/Analytics";
 
@@ -105,6 +112,7 @@ export async function notify(
   caseNumber: number,
   duration?: string,
 ) {
+  const type = invokeTypeFromAction(action);
   const actionIcon =
     action === "ban" || action === "temporary ban"
       ? icons.ban
@@ -119,24 +127,83 @@ export async function notify(
               : icons.hammer;
   const actionLabel = action[0]!.toUpperCase() + action.slice(1);
 
-  await target
-    .send({
-      ...v2(
-        new Container().text(
-          Text(`-# ${actionIcon} · Moderation action · **${actionLabel}**`),
-          Text(
-            [
-              ``,
-              `> Server: **${guild.name}**`,
-              `> Case: **#${caseNumber}**`,
-              duration ? `> Duration: **${duration}**` : null,
-              `> Reason: ${reason}`,
-            ]
-              .filter(Boolean)
-              .join("\n"),
+  if (!type) {
+    const fallback = appendDmSourceFooter(
+      {
+        kind: "cv2",
+        body: v2(
+          new Container().text(
+            Text(`-# ${actionIcon} · Moderation action · **${actionLabel}**`),
+            Text(
+              [
+                ``,
+                `> Server: **${guild.name}**`,
+                `> Case: **#${caseNumber}**`,
+                duration ? `> Duration: **${duration}**` : null,
+                `> Reason: ${reason}`,
+              ]
+                .filter(Boolean)
+                .join("\n"),
+            ),
           ),
         ),
-      ),
+      },
+      guild,
+    );
+    if (fallback.success)
+      await target
+        .send({
+          ...fallback.message.body,
+          allowedMentions: { parse: [] },
+        })
+        .catch(() => null);
+    return;
+  }
+
+  const custom = await getInvokeMessage(guild.id, "dm", type).catch(() => null);
+  const context: InvokeMessageContext = {
+    type,
+    guild,
+    user: target,
+    reason,
+    caseNumber,
+    duration,
+    action,
+  };
+  const built = renderInvokeMessage(custom, type, context, { dmFooter: true });
+  if (!built.success) {
+    const fallback = appendDmSourceFooter(
+      {
+        kind: "cv2",
+        body: v2(
+          new Container().text(
+            Text(`-# ${actionIcon} · Moderation action · **${actionLabel}**`),
+            Text(
+              [
+                ``,
+                `> Server: **${guild.name}**`,
+                `> Case: **#${caseNumber}**`,
+                duration ? `> Duration: **${duration}**` : null,
+                `> Reason: ${reason}`,
+              ]
+                .filter(Boolean)
+                .join("\n"),
+            ),
+          ),
+        ),
+      },
+      guild,
+    );
+    if (!fallback.success) return;
+    await target
+      .send({ ...fallback.message.body, allowedMentions: { parse: [] } })
+      .catch(() => null);
+    return;
+  }
+
+  await target
+    .send({
+      ...built.message.body,
       allowedMentions: { parse: [] },
     })
     .catch(() => null);

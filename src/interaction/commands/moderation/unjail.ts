@@ -9,6 +9,7 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
 
 export default new Command({
   name: "unjail",
@@ -88,10 +89,21 @@ export default new Command({
     });
     if (user)
       await notify(user, interaction.guild, "unjail", reason, record.number);
-    await interaction.reply(
-      response(
-        `Unjailed **${user?.tag ?? userId}** · Case **#${record.number}**\nReason: ${reason}`,
-      ),
-    );
+    const fallback = `Unjailed **${user?.tag ?? userId}** · Case **#${record.number}**\nReason: ${reason}`;
+    if (user)
+      await replyWithInvokeMessage(
+        interaction,
+        "unjail",
+        {
+          guild: interaction.guild,
+          user,
+          reason,
+          caseNumber: record.number,
+          action: "unjail",
+          moderator: interaction.user,
+        },
+        fallback,
+      );
+    else await interaction.reply(response(fallback));
   },
 });

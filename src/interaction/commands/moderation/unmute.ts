@@ -7,6 +7,7 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
 
 export default new Command({
   name: "unmute",
@@ -67,10 +68,18 @@ export default new Command({
       reason,
       record.number,
     );
-    await interaction.reply(
-      response(
-        `Unmuted **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
-      ),
+    await replyWithInvokeMessage(
+      interaction,
+      "unmute",
+      {
+        guild: interaction.guild,
+        user: member.user,
+        reason,
+        caseNumber: record.number,
+        action: "unmute",
+        moderator: interaction.user,
+      },
+      `Unmuted **${member.user.tag}** · Case **#${record.number}**\nReason: ${reason}`,
     );
   },
 });

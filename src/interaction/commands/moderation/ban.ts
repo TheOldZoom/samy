@@ -10,6 +10,8 @@ import {
   notify,
   response,
 } from "@/utils/moderation";
+import { replyWithInvokeMessage } from "@/utils/invokeResponses";
+import { toVariableMember } from "@/libs/scripting";
 export default new Command({
   name: "ban",
   description: "Ban a user, optionally temporarily.",
@@ -106,10 +108,20 @@ export default new Command({
       record.number,
       durationMs ? msToHuman(durationMs) : undefined,
     );
-    await interaction.reply(
-      response(
-        `Banned **${user.tag}**${durationMs ? ` for **${msToHuman(durationMs)}**` : ""} · Case **#${record.number}**\nReason: ${reason}`,
-      ),
+    await replyWithInvokeMessage(
+      interaction,
+      "ban",
+      {
+        guild: interaction.guild,
+        user,
+        member: member ? toVariableMember(member) : undefined,
+        reason,
+        caseNumber: record.number,
+        duration: durationMs ? msToHuman(durationMs) : null,
+        action: expiresAt ? "temporary ban" : "ban",
+        moderator: interaction.user,
+      },
+      `Banned **${user.tag}**${durationMs ? ` for **${msToHuman(durationMs)}**` : ""} · Case **#${record.number}**\nReason: ${reason}`,
     );
   },
 });

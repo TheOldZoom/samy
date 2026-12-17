@@ -8,10 +8,10 @@ datasource db {
 }
 
 model User {
-  id       String  @id
-  username String
-  avatar   String?
-  timezone String?
+  id                String  @id
+  username          String
+  avatar            String?
+  timezone          String?
   translateLanguage String?
 
   marriageMembership MarriageMember?
@@ -288,6 +288,16 @@ model ModerationConfig {
   reactionMuteRoleId String?
   jailRoleId         String?
   jailChannelId      String?
+}
+
+model InvokeMessage {
+  guildId   String
+  target    String
+  type      String
+  message   String
+  updatedAt DateTime @updatedAt
+
+  @@id([guildId, target, type])
 }
 
 model TemporaryAction {
