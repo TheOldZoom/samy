@@ -1,32 +1,29 @@
 import Event from "@/classes/Event";
 import prisma from "@/libs/Prisma";
-import { AuditLogEvent, PermissionFlagsBits } from "discord.js";
+import { AuditLogEvent } from "discord.js";
 import {
   deliverMemberMessage,
   memberMessageFailureReason,
 } from "@/utils/deliverMemberMessage";
 import { sendServerLog } from "@/libs/ServerLogging";
 import { recordGuildEvent } from "@/libs/Analytics";
+import {
+  actorFields,
+  findRecentAuditEntry,
+  targetMatches,
+} from "@/libs/AuditLog";
 import { trackInviteLeave } from "@/libs/InviteTracking";
+import { icons } from "@/utils/icons";
 
 export default new Event({
   name: "guildMemberRemove",
 
   async execute(client, member) {
-    let kickEntry = null;
-    if (
-      member.guild.members.me?.permissions.has(PermissionFlagsBits.ViewAuditLog)
-    ) {
-      const logs = await member.guild
-        .fetchAuditLogs({ type: AuditLogEvent.MemberKick, limit: 5 })
-        .catch(() => null);
-      kickEntry =
-        logs?.entries.find(
-          (entry) =>
-            entry.target?.id === member.id &&
-            Date.now() - entry.createdTimestamp < 15_000,
-        ) ?? null;
-    }
+    const kickEntry = await findRecentAuditEntry(
+      member.guild,
+      AuditLogEvent.MemberKick,
+      targetMatches(member.id),
+    );
     if (kickEntry) {
       const existing = await prisma.moderationCase.findFirst({
         where: {
@@ -37,18 +34,31 @@ export default new Event({
         },
         orderBy: { createdAt: "desc" },
       });
-      await sendServerLog(
-        client,
-        member.guild,
-        "moderation",
-        "Member kicked",
-        `**Member:** ${member.user.tag} (<@${member.id}>)\n**Moderator:** <@${kickEntry.executor?.id ?? "unknown"}>\n**Reason:** ${kickEntry.reason ?? existing?.reason ?? "No reason provided."}${existing ? `\n**Case:** #${existing.number}` : ""}`,
-        { actorId: kickEntry.executor?.id, targetId: member.id },
-      );
+      await sendServerLog(client, member.guild, {
+        category: "moderation",
+        action: "kick",
+        title: "Member kicked",
+        icon: icons.kick,
+        actorId: kickEntry.executorId ?? undefined,
+        targetId: member.id,
+        ignoredMember: member,
+        fields: [
+          { label: "Member", value: `${member.user.tag} (<@${member.id}>)` },
+          ...actorFields("Moderator", kickEntry.executorId),
+          {
+            label: "Reason",
+            value:
+              kickEntry.reason ?? existing?.reason ?? "No reason provided.",
+          },
+          ...(existing
+            ? [{ label: "Case", value: `#${existing.number}` }]
+            : []),
+        ],
+      });
       await recordGuildEvent({
         guildId: member.guild.id,
         type: "moderation_action",
-        actorId: kickEntry.executor?.id ?? existing?.moderatorId,
+        actorId: kickEntry.executorId ?? existing?.moderatorId,
         targetId: member.id,
         metadata: { action: "kick", caseId: existing?.id ?? null },
       });
@@ -74,14 +84,26 @@ export default new Event({
         fake: inviteResult?.fake ?? false,
       },
     });
-    await sendServerLog(
-      client,
-      member.guild,
-      "members",
-      "Member left",
-      `**Member:** ${member.user.tag} (<@${member.id}>)${inviteResult?.fake ? "\n**Possible fake join:** left within the configured window." : ""}`,
-      { targetId: member.id, botAction: member.user.bot },
-    );
+    await sendServerLog(client, member.guild, {
+      category: "members",
+      action: "leave",
+      title: "Member left",
+      icon: icons.leave,
+      targetId: member.id,
+      ignoredMember: member,
+      botAction: member.user.bot,
+      fields: [
+        { label: "Member", value: `${member.user.tag} (<@${member.id}>)` },
+        ...(inviteResult?.fake
+          ? [
+              {
+                label: "Note",
+                value: "Possible fake join: left within the configured window.",
+              },
+            ]
+          : []),
+      ],
+    });
     const leaves = await prisma.leave.findMany({
       where: { guildId: member.guild.id },
     });

@@ -1,17 +1,18 @@
 import {
-  Collection,
+  AuditLogEvent,
   Events,
   type Message,
   type PartialMessage,
 } from "discord.js";
 import Event from "@/classes/Event";
 import {
-  cacheMessageContent,
   getCachedMessageAuthorIsBot,
   getCachedMessageContent,
   sendServerLog,
 } from "@/libs/ServerLogging";
 import { recordGuildEvent } from "@/libs/Analytics";
+import { actorFields, findRecentAuditEntry } from "@/libs/AuditLog";
+import { icons } from "@/utils/icons";
 
 export default new Event({
   name: Events.MessageDelete,
@@ -23,6 +24,18 @@ export default new Event({
       full.author?.bot ??
       getCachedMessageAuthorIsBot(full.guild.id, full.id) ??
       false;
+    const deleteEntry = await findRecentAuditEntry(
+      full.guild,
+      AuditLogEvent.MessageDelete,
+      (entry) => {
+        const extra = entry.extra as { channel?: { id?: string } } | null;
+        return (
+          extra?.channel?.id === full.channelId &&
+          (!full.author?.id || entry.targetId === full.author.id)
+        );
+      },
+    );
+    const deletedById = deleteEntry?.executorId ?? null;
     await recordGuildEvent({
       guildId: full.guild.id,
       type: "message_delete",
@@ -31,17 +44,28 @@ export default new Event({
       channelId: full.channelId,
       metadata: { count: 1 },
     });
-    await sendServerLog(
-      client,
-      full.guild,
-      "messages",
-      "Message deleted",
-      `**Author:** <@${full.author?.id ?? "unknown"}>\n**Channel:** <#${full.channelId}>\n${before ? `**Content:** ${before.slice(0, 1500)}` : "*Message content was not cached.*"}`,
-      {
-        actorId: full.author?.id,
-        channelId: full.channelId,
-        botAction: full.author?.bot,
-      },
-    );
+    await sendServerLog(client, full.guild, {
+      category: "messages",
+      action: "delete",
+      title: "Message deleted",
+      icon: icons.delete,
+      actorId: deletedById ?? full.author?.id,
+      channelId: full.channelId,
+      botAction: full.author?.bot,
+      fields: [
+        ...(full.author
+          ? [{ label: "Author", value: `<@${full.author.id}>` }]
+          : []),
+        ...actorFields("Deleted by", deletedById),
+        { label: "Channel", value: `<#${full.channelId}>` },
+        before
+          ? {
+              label: "Content",
+              value: before.slice(0, 1_500),
+              block: true,
+            }
+          : { label: "Content", value: "*Message content was not cached.*" },
+      ],
+    });
   },
 });

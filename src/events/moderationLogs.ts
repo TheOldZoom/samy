@@ -1,20 +1,14 @@
-import { AuditLogEvent, Events, PermissionFlagsBits } from "discord.js";
+import { AuditLogEvent, Events } from "discord.js";
 import Event from "@/classes/Event";
 import prisma from "@/libs/Prisma";
 import { sendServerLog } from "@/libs/ServerLogging";
 import { recordGuildEvent } from "@/libs/Analytics";
-
-async function audit(guild: any, type: AuditLogEvent) {
-  if (!guild.members.me?.permissions.has(PermissionFlagsBits.ViewAuditLog))
-    return null;
-  const logs = await guild.fetchAuditLogs({ type, limit: 5 }).catch(() => null);
-  if (!logs) return null;
-  return (
-    logs.entries.find(
-      (entry: any) => Date.now() - entry.createdTimestamp < 15_000,
-    ) ?? null
-  );
-}
+import {
+  actorFields,
+  findRecentAuditEntry,
+  targetMatches,
+} from "@/libs/AuditLog";
+import { icons } from "@/utils/icons";
 
 async function caseFor(guildId: string, userId: string, type: "ban" | "kick") {
   return prisma.moderationCase.findFirst({
@@ -31,21 +25,31 @@ async function caseFor(guildId: string, userId: string, type: "ban" | "kick") {
 export default new Event({
   name: Events.GuildBanAdd,
   execute: async (client, ban) => {
-    const entry = await audit(ban.guild, AuditLogEvent.MemberBanAdd);
+    const entry = await findRecentAuditEntry(
+      ban.guild,
+      AuditLogEvent.MemberBanAdd,
+      targetMatches(ban.user.id),
+    );
     const existing = await caseFor(ban.guild.id, ban.user.id, "ban");
     const reason = entry?.reason ?? existing?.reason ?? "No reason provided.";
-    await sendServerLog(
-      client,
-      ban.guild,
-      "moderation",
-      "Member banned",
-      `**Member:** ${ban.user.tag} (<@${ban.user.id}>)\n**Moderator:** ${entry?.executor ? `<@${entry.executor.id}>` : "Unknown"}\n**Reason:** ${reason}${existing ? `\n**Case:** #${existing.number}` : ""}`,
-      { actorId: entry?.executor?.id, targetId: ban.user.id },
-    );
+    await sendServerLog(client, ban.guild, {
+      category: "moderation",
+      action: "ban",
+      title: "Member banned",
+      icon: icons.ban,
+      actorId: entry?.executorId ?? undefined,
+      targetId: ban.user.id,
+      fields: [
+        { label: "Member", value: `${ban.user.tag} (<@${ban.user.id}>)` },
+        ...actorFields("Moderator", entry?.executorId),
+        { label: "Reason", value: reason },
+        ...(existing ? [{ label: "Case", value: `#${existing.number}` }] : []),
+      ],
+    });
     await recordGuildEvent({
       guildId: ban.guild.id,
       type: "moderation_action",
-      actorId: entry?.executor?.id ?? existing?.moderatorId,
+      actorId: entry?.executorId ?? existing?.moderatorId,
       targetId: ban.user.id,
       metadata: { action: "ban", caseId: existing?.id ?? null },
     });

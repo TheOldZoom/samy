@@ -7,6 +7,7 @@ import {
 import { sendServerLog } from "@/libs/ServerLogging";
 import { recordGuildEvent } from "@/libs/Analytics";
 import { trackInviteJoin } from "@/libs/InviteTracking";
+import { icons } from "@/utils/icons";
 
 export default new Event({
   name: "guildMemberAdd",
@@ -23,14 +24,22 @@ export default new Event({
         inviterId: invite.inviterId,
       },
     });
-    await sendServerLog(
-      client,
-      member.guild,
-      "members",
-      "Member joined",
-      `**Member:** ${member.user.tag} (<@${member.id}>)\n**Invite:** ${invite.inviteCode ? `\`${invite.inviteCode}\`` : "Could not determine"}${invite.inviterId ? ` · Inviter: <@${invite.inviterId}>` : ""}`,
-      { targetId: member.id, botAction: member.user.bot },
-    );
+    await sendServerLog(client, member.guild, {
+      category: "members",
+      action: "join",
+      title: "Member joined",
+      icon: icons.join,
+      targetId: member.id,
+      ignoredMember: member,
+      botAction: member.user.bot,
+      fields: [
+        { label: "Member", value: `${member.user.tag} (<@${member.id}>)` },
+        {
+          label: "Invite",
+          value: `${invite.inviteCode ? `\`${invite.inviteCode}\`` : "Could not determine"}${invite.inviterId ? ` · Inviter: <@${invite.inviterId}>` : ""}`,
+        },
+      ],
+    });
     const welcomes = await prisma.welcome.findMany({
       where: { guildId: member.guild.id },
     });

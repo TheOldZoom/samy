@@ -1,7 +1,13 @@
-import { Events } from "discord.js";
+import { AuditLogEvent, Events } from "discord.js";
 import Event from "@/classes/Event";
 import { sendServerLog } from "@/libs/ServerLogging";
+import {
+  actorFields,
+  entryMatchesInviteCode,
+  findAuditActorId,
+} from "@/libs/AuditLog";
 import { updateInviteSnapshot } from "@/libs/InviteTracking";
+import { icons } from "@/utils/icons";
 
 export default new Event({
   name: Events.InviteDelete,
@@ -10,16 +16,25 @@ export default new Event({
     const guild = client.guilds.cache.get(invite.guild.id);
     if (!guild) return;
     updateInviteSnapshot(guild, invite, true);
-    await sendServerLog(
-      client,
+    const actorId = await findAuditActorId(
       guild,
-      "invites",
-      "Invite deleted",
-      `**Code:** \`${invite.code}\`${invite.inviter ? `\n**Creator:** <@${invite.inviter.id}>` : ""}`,
-      {
-        actorId: invite.inviter?.id ?? undefined,
-        channelId: invite.channelId ?? undefined,
-      },
+      AuditLogEvent.InviteDelete,
+      (entry) => entryMatchesInviteCode(entry, invite.code),
     );
+    await sendServerLog(client, guild, {
+      category: "invites",
+      action: "delete",
+      title: "Invite deleted",
+      icon: icons.delete,
+      actorId: actorId ?? invite.inviter?.id ?? undefined,
+      channelId: invite.channelId ?? undefined,
+      fields: [
+        { label: "Code", value: `\`${invite.code}\`` },
+        ...(invite.inviter
+          ? [{ label: "Creator", value: `<@${invite.inviter.id}>` }]
+          : []),
+        ...actorFields("Deleted by", actorId),
+      ],
+    });
   },
 });

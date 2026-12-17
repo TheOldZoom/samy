@@ -7,11 +7,23 @@ import {
   type Guild,
   type GuildBasedChannel,
 } from "discord.js";
+import { logActionColor } from "@/libs/ServerLogging";
 import {
   isValidAnalyticsRetentionDays,
   logChannelRouting,
   setupGuildLogChannels,
 } from "./guild-logs-analytics";
+
+describe("server log colours", () => {
+  test("uses destructive colours for deletes and positive colours for creates", () => {
+    expect(logActionColor("delete")).toBe(0xed4245);
+    expect(logActionColor("ban")).toBe(0xed4245);
+    expect(logActionColor("create")).toBe(0x57f287);
+    expect(logActionColor("unban")).toBe(0x57f287);
+    expect(logActionColor("update")).toBe(0xfaa61a);
+    expect(logActionColor("voice")).toBe(0x5865f2);
+  });
+});
 
 describe("analytics retention limit", () => {
   test("allows up to three years and rejects longer retention", () => {

@@ -3,6 +3,7 @@ import Event from "@/classes/Event";
 import { sendServerLog } from "@/libs/ServerLogging";
 import { recordGuildEvent } from "@/libs/Analytics";
 import { updateInviteSnapshot } from "@/libs/InviteTracking";
+import { icons } from "@/utils/icons";
 
 export default new Event({
   name: Events.InviteCreate,
@@ -18,16 +19,22 @@ export default new Event({
       channelId: invite.channelId,
       metadata: { inviteCode: invite.code },
     });
-    await sendServerLog(
-      client,
-      guild,
-      "invites",
-      "Invite created",
-      `**Code:** \`${invite.code}\`\n**Creator:** ${invite.inviter ? `<@${invite.inviter.id}>` : "Unknown"}\n**Channel:** ${invite.channel ? `<#${invite.channel.id}>` : "Unknown"}`,
-      {
-        actorId: invite.inviter?.id ?? undefined,
-        channelId: invite.channelId ?? undefined,
-      },
-    );
+    await sendServerLog(client, guild, {
+      category: "invites",
+      action: "create",
+      title: "Invite created",
+      icon: icons.invite,
+      actorId: invite.inviter?.id ?? undefined,
+      channelId: invite.channelId ?? undefined,
+      fields: [
+        { label: "Code", value: `\`${invite.code}\`` },
+        ...(invite.inviter
+          ? [{ label: "Creator", value: `<@${invite.inviter.id}>` }]
+          : []),
+        ...(invite.channel
+          ? [{ label: "Channel", value: `<#${invite.channel.id}>` }]
+          : []),
+      ],
+    });
   },
 });

@@ -11,6 +11,9 @@ export default new Event({
     await prisma.guildLogEvent
       .deleteMany({ where: { guildId: guild.id } })
       .catch(() => null);
+    await prisma.guildLogWebhook
+      .deleteMany({ where: { guildId: guild.id } })
+      .catch(() => null);
     await prisma.guildInviteJoin
       .deleteMany({ where: { guildId: guild.id } })
       .catch(() => null);

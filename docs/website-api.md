@@ -49,16 +49,18 @@ through a `Bearer` authorization header.
 
 The guild dashboard resources also include:
 
-| Method                 | Path                                                               | Description                                                                 |
-| ---------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `GET`, `PATCH`, `POST` | `/internal/v1/guilds/:guildId/logs`                                | Read or update log settings; `POST` creates and configures all log channels |
-| `GET`                  | `/internal/v1/guilds/:guildId/log-activity?page=&limit=&category=` | Read paginated recent log entries                                           |
-| `GET`                  | `/internal/v1/guilds/:guildId/invites`                             | Read the invite leaderboard and recent joins                                |
-| `GET`, `PATCH`         | `/internal/v1/guilds/:guildId/analytics`                           | Read or update analytics enablement and retention (365 days by default)     |
-| `GET`                  | `/internal/v1/guilds/:guildId/analytics-summary?range=7d`         | Read analytics for 1–1,095 UTC calendar days, or use `range=all` for the configured retention period. The range includes today and is capped at the server’s retention setting. |
+| Method                 | Path                                                               | Description                                                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`, `PATCH`, `POST` | `/internal/v1/guilds/:guildId/logs`                                | Read or update log settings; `POST` creates and configures all log channels and webhooks                                                                                        |
+| `GET`                  | `/internal/v1/guilds/:guildId/log-activity?page=&limit=&category=` | Read paginated recent log entries                                                                                                                                               |
+| `GET`                  | `/internal/v1/guilds/:guildId/invites`                             | Read the invite leaderboard and recent joins                                                                                                                                    |
+| `GET`, `PATCH`         | `/internal/v1/guilds/:guildId/analytics`                           | Read or update analytics enablement and retention (365 days by default)                                                                                                         |
+| `GET`                  | `/internal/v1/guilds/:guildId/analytics-summary?range=7d`          | Read analytics for 1–1,095 UTC calendar days, or use `range=all` for the configured retention period. The range includes today and is capped at the server’s retention setting. |
 
 Every guild route rechecks the requesting Discord member's Manage Server permission.
 Log-channel setup also requires Manage Channels for the requester and Samy.
+Samy creates per-channel webhooks for log delivery when it has Manage Webhooks,
+and falls back to normal bot messages when webhooks are unavailable.
 These routes validate guild and setting inputs; invalid channels or roles are rejected.
 
 Private responses disable browser caching.

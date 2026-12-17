@@ -1,25 +1,56 @@
-import { Events } from "discord.js";
+import { AuditLogEvent, Events } from "discord.js";
 import Event from "@/classes/Event";
 import { sendServerLog } from "@/libs/ServerLogging";
+import {
+  actorFields,
+  entryChangesKey,
+  findAuditActorId,
+} from "@/libs/AuditLog";
+import { icons } from "@/utils/icons";
 
 export default new Event({
   name: Events.GuildUpdate,
   execute: async (client, before, after) => {
-    if (before.name !== after.name)
-      await sendServerLog(
-        client,
+    if (before.name !== after.name) {
+      const actorId = await findAuditActorId(
         after,
-        "server",
-        "Server name changed",
-        `**Before:** ${before.name}\n**After:** ${after.name}`,
+        AuditLogEvent.GuildUpdate,
+        (entry) =>
+          entry.targetId === after.id && entryChangesKey(entry, "name"),
       );
-    if (before.icon !== after.icon)
-      await sendServerLog(
-        client,
+      await sendServerLog(client, after, {
+        category: "server",
+        action: "update",
+        title: "Server name changed",
+        icon: icons.updateserver,
+        actorId: actorId ?? undefined,
+        thumbnailUrl:
+          after.iconURL({ extension: "png", size: 128 }) ?? undefined,
+        fields: [
+          ...actorFields("Changed by", actorId),
+          { label: "Before", value: before.name },
+          { label: "After", value: after.name },
+        ],
+      });
+    }
+    if (before.icon !== after.icon) {
+      const actorId = await findAuditActorId(
         after,
-        "server",
-        "Server icon changed",
-        "The server icon was updated.",
+        AuditLogEvent.GuildUpdate,
+        (entry) =>
+          entry.targetId === after.id && entryChangesKey(entry, "icon_hash"),
       );
+      await sendServerLog(client, after, {
+        category: "server",
+        action: "update",
+        title: "Server icon changed",
+        icon: icons.updateserver,
+        actorId: actorId ?? undefined,
+        thumbnailUrl:
+          after.iconURL({ extension: "png", size: 128 }) ?? undefined,
+        description: "The server icon was updated.",
+        fields: actorFields("Changed by", actorId),
+      });
+    }
   },
 });

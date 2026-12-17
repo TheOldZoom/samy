@@ -5,6 +5,7 @@ import {
   getCachedMessageContent,
   sendServerLog,
 } from "@/libs/ServerLogging";
+import { icons } from "@/utils/icons";
 
 export default new Event({
   name: Events.MessageUpdate,
@@ -20,17 +21,28 @@ export default new Event({
       (before.partial ? null : before.content) ??
       "*Not cached*";
     await cacheMessageContent(after);
-    await sendServerLog(
-      client,
-      after.guild,
-      "messages",
-      "Message edited",
-      `**Author:** <@${after.author.id}>\n**Channel:** <#${after.channelId}>\n**Before:** ${oldContent.slice(0, 1_200)}\n**After:** ${after.content.slice(0, 1_200)}`,
-      {
-        actorId: after.author.id,
-        channelId: after.channelId,
-        botAction: after.author.bot,
-      },
-    );
+    await sendServerLog(client, after.guild, {
+      category: "messages",
+      action: "update",
+      title: "Message edited",
+      icon: icons.edit,
+      actorId: after.author.id,
+      channelId: after.channelId,
+      botAction: after.author.bot,
+      fields: [
+        { label: "Author", value: `<@${after.author.id}>` },
+        { label: "Channel", value: `<#${after.channelId}>` },
+        {
+          label: "Before",
+          value: oldContent.slice(0, 1_200),
+          block: true,
+        },
+        {
+          label: "After",
+          value: after.content.slice(0, 1_200),
+          block: true,
+        },
+      ],
+    });
   },
 });

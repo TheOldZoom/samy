@@ -197,6 +197,19 @@ model GuildLogEvent {
   @@index([guildId, category, createdAt])
 }
 
+model GuildLogWebhook {
+  id        String   @id @default(uuid())
+  guildId   String
+  channelId String
+  webhookId String
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([guildId, channelId])
+  @@index([guildId])
+}
+
 model GuildInviteJoin {
   id         String    @id @default(uuid())
   guildId    String

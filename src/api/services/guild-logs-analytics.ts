@@ -12,7 +12,7 @@ import {
   type Body,
   type Result,
 } from "../http/private-response";
-import { invalidateLogConfig } from "@/libs/ServerLogging";
+import { ensureLogWebhook, invalidateLogConfig } from "@/libs/ServerLogging";
 import { invalidateGuildData } from "./guild-data";
 import { withModerationLock } from "@/utils/moderationLocks";
 
@@ -100,6 +100,9 @@ export type LogSetupResult =
       categoryId: string;
       channelsCreated: number;
       channelsReused: number;
+      webhooksCreated: number;
+      webhooksReused: number;
+      webhooksFailed: number;
       channels: Array<{ id: string; name: string }>;
     }
   | { ok: false; status: number; message: string };
@@ -147,11 +150,15 @@ export async function setupGuildLogChannels(
               PermissionFlagsBits.SendMessages,
               PermissionFlagsBits.EmbedLinks,
               PermissionFlagsBits.ReadMessageHistory,
+              PermissionFlagsBits.ManageWebhooks,
             ],
           },
         ];
     let channelsCreated = 0;
     let channelsReused = 0;
+    let webhooksCreated = 0;
+    let webhooksReused = 0;
+    let webhooksFailed = 0;
     let categoryId: string | undefined;
     const channelIds: Partial<Record<LogCategory, string>> = {};
     const setupChannels: Array<{ id: string; name: string }> = [];
@@ -193,6 +200,11 @@ export async function setupGuildLogChannels(
         }
         channelIds[key] = channel.id;
         setupChannels.push({ id: channel.id, name: channel.name });
+
+        const webhook = await ensureLogWebhook(guild, channel);
+        if (webhook === "created") webhooksCreated++;
+        else if (webhook === "reused") webhooksReused++;
+        else if (webhook === "failed") webhooksFailed++;
       }
 
       const updates = logChannelRouting(channelIds);
@@ -215,6 +227,9 @@ export async function setupGuildLogChannels(
       categoryId,
       channelsCreated,
       channelsReused,
+      webhooksCreated,
+      webhooksReused,
+      webhooksFailed,
       channels: setupChannels,
     };
   });
@@ -232,9 +247,13 @@ export async function guildLogsSettings(
     return result.ok ? okay(result) : fail(result.status, result.message);
   }
   if (method === "GET") {
-    const config = await prisma.guildConfig.findUnique({
-      where: { guildId: guild.id },
-    });
+    const [config, webhooks] = await Promise.all([
+      prisma.guildConfig.findUnique({ where: { guildId: guild.id } }),
+      prisma.guildLogWebhook.findMany({
+        where: { guildId: guild.id },
+        select: { channelId: true },
+      }),
+    ]);
     const channels = [...(await guild.channels.fetch()).values()].flatMap(
       (channel) => {
         if (!channel || (channel as any).type === ChannelType.GuildCategory)
@@ -255,6 +274,7 @@ export async function guildLogsSettings(
       botsEnabled: config?.logBotsEnabled ?? false,
       ignoredChannelIds: config?.logIgnoredChannelIds ?? [],
       ignoredRoleIds: config?.logIgnoredRoleIds ?? [],
+      webhookChannelIds: webhooks.map((webhook) => webhook.channelId),
       categories: Object.fromEntries(
         Object.keys(categories).map((category) => {
           const key = category.charAt(0).toUpperCase() + category.slice(1);

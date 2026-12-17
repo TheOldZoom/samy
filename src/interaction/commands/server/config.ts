@@ -113,10 +113,15 @@ const logs = new SubcommandGroup({
           guild,
           `Server log setup by ${member.user.tag}`,
         );
+        const webhookNote = result.ok
+          ? result.webhooksFailed
+            ? ` ${result.webhooksFailed} webhook${result.webhooksFailed === 1 ? "" : "s"} could not be created; those channels will use bot messages until Manage Webhooks is available.`
+            : ` Webhooks are ready for ${result.webhooksCreated + result.webhooksReused} log channel${result.webhooksCreated + result.webhooksReused === 1 ? "" : "s"}.`
+          : "";
         await interaction.reply(
           response(
             result.ok
-              ? `All eight log types are routed in <#${result.categoryId}>. Created ${result.channelsCreated} channel${result.channelsCreated === 1 ? "" : "s"} and reused ${result.channelsReused}. Check the category's visibility before logging sensitive activity.`
+              ? `All eight log types are routed in <#${result.categoryId}>. Created ${result.channelsCreated} channel${result.channelsCreated === 1 ? "" : "s"} and reused ${result.channelsReused}.${webhookNote} Check the category's visibility before logging sensitive activity.`
               : result.message,
           ),
         );
@@ -128,12 +133,17 @@ const logs = new SubcommandGroup({
       async execute(_client, interaction) {
         if (!interaction.guildId) return;
         await interaction.defer(true);
-        const config = await prisma.guildConfig.findUnique({
-          where: { guildId: interaction.guildId },
-        });
+        const [config, webhookCount] = await Promise.all([
+          prisma.guildConfig.findUnique({
+            where: { guildId: interaction.guildId },
+          }),
+          prisma.guildLogWebhook.count({
+            where: { guildId: interaction.guildId },
+          }),
+        ]);
         await interaction.reply(
           response(
-            `Default log channel: ${config?.logDefaultChannelId ? `<#${config.logDefaultChannelId}>` : "Not set"}\nBot messages: ${config?.logBotsEnabled ? "logged" : "ignored"}`,
+            `Default log channel: ${config?.logDefaultChannelId ? `<#${config.logDefaultChannelId}>` : "Not set"}\nBot messages: ${config?.logBotsEnabled ? "logged" : "ignored"}\nWebhooks: ${webhookCount ? `${webhookCount} configured` : "not configured yet"}`,
           ),
         );
       },
