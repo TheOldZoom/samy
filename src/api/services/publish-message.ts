@@ -1,6 +1,12 @@
-import { ChannelType, PermissionFlagsBits, type Guild } from "discord.js";
+import {
+  ChannelType,
+  PermissionFlagsBits,
+  type Guild,
+  type User,
+} from "discord.js";
 import type Client from "@/classes/Client";
 import { buildScriptMessage } from "@/libs/scripting";
+import { createCase } from "@/utils/moderation";
 import { sendServerLog } from "@/libs/ServerLogging";
 import { icons } from "@/utils/icons";
 import {
@@ -17,7 +23,7 @@ export async function publishMessage(
   client: Client,
   guild: Guild,
   body: Body,
-  userId?: string,
+  actor?: User,
 ) {
   const channelId = str(body.channelId),
     script = str(body.script);
@@ -58,38 +64,54 @@ export async function publishMessage(
     };
   }
 
+  let sent: { id: string };
   try {
-    const sent = await channel.send({
+    sent = await channel.send({
       ...built.message.body,
       allowedMentions: { parse: [] },
     });
+  } catch {
+    return fail(502, "Discord could not publish that message");
+  }
 
-    if (userId) {
+  if (actor) {
+    try {
+      const record = await createCase({
+        guildId: guild.id,
+        type: "website-message",
+        user: actor,
+        moderator: actor,
+        reason: `Published a ${built.message.kind} message in #${channel.name} from the website dashboard.`,
+      });
+
       await sendServerLog(client, guild, {
         category: "moderation",
         action: "info",
         title: "Bot message published from dashboard",
         icon: icons.bots,
-        actorId: userId,
+        actorId: actor.id,
         channelId: channel.id,
         fields: [
           { label: "Source", value: "Website Dashboard", block: true },
           { label: "Kind", value: built.message.kind, block: true },
           { label: "Channel", value: `<#${channel.id}>`, block: true },
+          { label: "Case", value: `#${record.number}`, block: true },
         ],
-        botAction: true,
       });
+    } catch (error) {
+      client.logger?.error(
+        { err: error, guildId: guild.id },
+        "Could not record website publish moderation case",
+      );
     }
-
-    return okay({
-      id: sent.id,
-      channelId,
-      retryAfterSeconds: Math.max(
-        0,
-        Math.ceil((cooldownUntil - Date.now()) / 1000),
-      ),
-    });
-  } catch {
-    return fail(502, "Discord could not publish that message");
   }
+
+  return okay({
+    id: sent.id,
+    channelId,
+    retryAfterSeconds: Math.max(
+      0,
+      Math.ceil((cooldownUntil - Date.now()) / 1000),
+    ),
+  });
 }

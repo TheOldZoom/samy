@@ -7,8 +7,6 @@ import {
   replaceVariables,
   scheduleMessageDeletion,
 } from "@/libs/scripting";
-import { sendServerLog } from "@/libs/ServerLogging";
-import { icons } from "@/utils/icons";
 
 export default new Command({
   name: "builder",
@@ -60,21 +58,6 @@ export default new Command({
         allowedMentions: { parse: [] },
       });
     }
-
-    await sendServerLog(client, interaction.guild!, {
-      category: "moderation",
-      action: "info",
-      title: "Bot message sent via builder",
-      icon: icons.bots,
-      actorId: interaction.user.id,
-      channelId: interaction.channelId,
-      fields: [
-        { label: "Command", value: "/builder", block: true },
-        { label: "Kind", value: built.message.kind, block: true },
-        { label: "Channel", value: `<#${interaction.channelId}>`, block: true },
-      ],
-      botAction: true,
-    });
 
     scheduleMessageDeletion(
       () => interaction.deleteReply(),

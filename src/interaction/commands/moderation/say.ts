@@ -14,6 +14,7 @@ import {
   scheduleMessageDeletion,
   type ScriptMessageKind,
 } from "@/libs/scripting";
+import { createCase } from "@/utils/moderation";
 import { sendServerLog } from "@/libs/ServerLogging";
 import { icons } from "@/utils/icons";
 
@@ -114,6 +115,14 @@ export default new Command({
 
     scheduleMessageDeletion(() => sent.delete(), deleteMs);
 
+    const record = await createCase({
+      guildId: interaction.guild!.id,
+      type: "say-message",
+      user: interaction.user,
+      moderator: interaction.user,
+      reason: `Sent a ${kind} message in #${target.name} with /say.`,
+    });
+
     await sendServerLog(client, interaction.guild!, {
       category: "moderation",
       action: "info",
@@ -125,8 +134,8 @@ export default new Command({
         { label: "Command", value: "/say", block: true },
         { label: "Kind", value: kind, block: true },
         { label: "Channel", value: `<#${target.id}>`, block: true },
+        { label: "Case", value: `#${record.number}`, block: true },
       ],
-      botAction: true,
     });
 
     await interaction.reply({

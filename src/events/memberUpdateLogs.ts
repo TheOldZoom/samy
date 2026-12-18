@@ -104,7 +104,7 @@ export default new Event({
           entryChangesKey(entry, "communication_disabled_until"),
       );
       await sendServerLog(client, newMember.guild, {
-        category: "members",
+        category: "moderation",
         action: active ? "timeout" : "untimeout",
         title: active ? "Member timed out" : "Timeout removed",
         icon: icons.timeout,
