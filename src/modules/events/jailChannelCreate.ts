@@ -1,5 +1,6 @@
 import { Events } from "discord.js";
 import Event from "@/classes/Event";
+import { isModuleEnabled } from "@/modules/settings";
 import prisma from "@/libs/Prisma";
 import { applyJailOverwrite } from "@/utils/jailPermissions";
 
@@ -10,7 +11,11 @@ export default new Event({
     const config = await prisma.moderationConfig.findUnique({
       where: { guildId: channel.guild.id },
     });
-    if (!config?.jailRoleId) return;
+    if (
+      !config?.jailRoleId ||
+      !(await isModuleEnabled(channel.guild.id, "moderation"))
+    )
+      return;
     try {
       await applyJailOverwrite(
         channel,

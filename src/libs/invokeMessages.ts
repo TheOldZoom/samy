@@ -21,6 +21,7 @@ import { icons } from "@/utils/icons";
 import { ActionRow, Button, Container, Text, v2 } from "@/utils/ui/components";
 
 export const invokeDmTypes = [
+  "automod",
   "ban",
   "jail",
   "kick",
@@ -58,6 +59,12 @@ export interface InvokeTypeInfo {
 }
 
 export const invokeTypeInfo: Record<InvokeType, InvokeTypeInfo> = {
+  automod: {
+    label: "AutoMod",
+    action: "automatic moderation",
+    icon: icons.hammer,
+    description: "AutoMod notice",
+  },
   ban: { label: "Ban", action: "ban", icon: icons.ban, description: "ban" },
   jail: {
     label: "Jail",

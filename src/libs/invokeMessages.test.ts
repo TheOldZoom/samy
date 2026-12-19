@@ -203,7 +203,7 @@ test("discord invoke command stays within application command limits", async () 
   count(data as Option);
   expect(characters).toBeLessThanOrEqual(8000);
   const groups = (data.options ?? []) as Option[];
-  expect(groups).toHaveLength(17);
+  expect(groups).toHaveLength(18);
   for (const group of groups) {
     expect(group.options?.length).toBe(4);
     expect(group.name).not.toBe("dm-jailchannel");

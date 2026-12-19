@@ -1,3 +1,4 @@
+import { automodService } from "@/modules/automod/service";
 import {
   DiscordAPIError,
   PermissionFlagsBits,
@@ -14,17 +15,17 @@ import {
   type Body,
   type Result,
 } from "../http/private-response";
+import { guildFeatures } from "./guild-features";
+import { isModuleEnabled } from "@/modules/settings";
 import { guildCases } from "./guild-cases";
 import { guildData, invalidateGuildData } from "./guild-data";
 import { guildModerationRecords } from "./guild-moderation-records";
 import { changeLockdown } from "./lockdown-action";
 import { getModerationJob, queueModerationJob } from "./moderation-jobs";
 import { sendVerificationPanel, updateGuildSettings } from "./guild-settings";
+import { memberModuleScript } from "@/modules/messages";
 import { previewMemberMessage } from "./member-message-preview";
-import {
-  previewBirthdayMessage,
-  sendBirthdayTest,
-} from "./birthday-settings";
+import { previewBirthdayMessage, sendBirthdayTest } from "./birthday-settings";
 import { previewInvokeMessage, sendInvokeTest } from "./invoke-message";
 import { publishMessage } from "./publish-message";
 import { listVerificationFlags, reviewVerificationFlag } from "./verification";
@@ -111,6 +112,13 @@ async function executeForGuild(
     if (action.resource === "warnings" || action.resource === "notes")
       return guildModerationRecords(guild.id, action.resource, action.body);
   }
+  if (action.resource === "automod") {
+    if (!process.env.WEBSITE_API_SECRET)
+      return fail(503, "AutoMod requires private API authentication");
+    return automodService(guild, member, action.method, body);
+  }
+  if (action.resource === "features")
+    return guildFeatures(client, guild, member, action.method, body);
   const isAdmin = member.permissions.has(PermissionFlagsBits.Administrator);
   if (action.method === "GET" && action.resource === "guild")
     return okay(await guildData(guild, isAdmin));
@@ -169,6 +177,8 @@ async function executeForGuild(
         403,
         "Administrator permission is required to send a verification panel",
       );
+    if (!(await isModuleEnabled(guild.id, "verification")))
+      return fail(409, "Enable the Verification module before sending a panel");
     return sendVerificationPanel(client, guild);
   }
   if (action.method === "POST" && action.resource === "lockdown") {
@@ -180,6 +190,11 @@ async function executeForGuild(
     if (typeof body.active !== "boolean")
       return fail(400, "Choose whether to enable or lift lockdown");
     const active = body.active;
+    if (active && !(await isModuleEnabled(guild.id, "moderation")))
+      return fail(
+        409,
+        "Enable the Moderation module before locking the server",
+      );
     const reason = typeof body.reason === "string" ? body.reason.trim() : null;
     if (reason && reason.length > 500)
       return fail(400, "Use 500 characters or fewer for the reason");
@@ -214,8 +229,16 @@ async function executeForGuild(
     );
     return { status: 202, data: job };
   }
-  if (action.method === "POST" && action.resource === "preview")
-    return previewMemberMessage(guild, str(body.script));
+  if (action.method === "POST" && action.resource === "preview") {
+    const script = str(body.script);
+    return previewMemberMessage(
+      guild,
+      body.memberModule === "welcome-dms" ||
+        body.memberModule === "boost-thanks"
+        ? memberModuleScript(script)
+        : script,
+    );
+  }
   if (action.method === "POST" && action.resource === "invoke-preview")
     return previewInvokeMessage(guild, body, member.user);
   if (action.method === "POST" && action.resource === "invoke-test")

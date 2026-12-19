@@ -5,6 +5,7 @@ import {
   type PartialGuildMember,
   type Invite,
 } from "discord.js";
+import { isModuleEnabled } from "@/modules/settings";
 import prisma from "@/libs/Prisma";
 import { recordGuildEvent } from "@/libs/Analytics";
 
@@ -28,7 +29,13 @@ export function diffInviteUses(
   return null;
 }
 
+export function clearInviteCache(guildId: string) {
+  snapshots.delete(guildId);
+  joins.delete(guildId);
+}
+
 export async function refreshInviteCache(guild: Guild) {
+  if (!(await isModuleEnabled(guild.id, "invites"))) return;
   if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild))
     return;
   const invites = await guild.invites.fetch().catch(() => null);
@@ -45,11 +52,12 @@ export async function refreshInviteCache(guild: Guild) {
   snapshots.set(guild.id, next);
 }
 
-export function updateInviteSnapshot(
+export async function updateInviteSnapshot(
   guild: Guild,
   invite: Invite,
   removed = false,
 ) {
+  if (!(await isModuleEnabled(guild.id, "invites"))) return;
   const cache = snapshots.get(guild.id) ?? new Map();
   if (removed) cache.delete(invite.code);
   else
@@ -63,6 +71,8 @@ export function updateInviteSnapshot(
 }
 
 export async function trackInviteJoin(guild: Guild, member: GuildMember) {
+  if (!(await isModuleEnabled(guild.id, "invites")))
+    return { inviteCode: null, inviterId: null };
   let inviteCode: string | null = null;
   let inviterId: string | null = null;
   let inviterIsBot = false;
@@ -127,6 +137,7 @@ export async function trackInviteLeave(
   guild: Guild,
   member: GuildMember | PartialGuildMember,
 ) {
+  if (!(await isModuleEnabled(guild.id, "invites"))) return null;
   const guildJoins = joins.get(guild.id);
   let joinId = guildJoins?.get(member.id);
   guildJoins?.delete(member.id);

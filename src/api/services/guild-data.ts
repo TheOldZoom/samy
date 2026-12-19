@@ -65,6 +65,7 @@ async function loadGuildData(guild: Guild) {
       .map((channel) => ({
         id: channel.id,
         name: channel.name,
+        textBased: channel.isTextBased(),
         canManage:
           "permissionOverwrites" in channel &&
           Boolean(

@@ -6,6 +6,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import type Client from "@/classes/Client";
+import { setMentionLinksEnabled } from "@/libs/GuildConfig";
 import prisma from "@/libs/Prisma";
 import { Prisma } from "@/libs/prisma/client";
 import { icons } from "@/utils/icons";
@@ -187,19 +188,16 @@ export async function updateGuildSettings(
     )
       return fail(400, "Invalid general setting");
 
-    const { publicShowcaseEnabled, ...values } = Object.fromEntries(entries);
+    const { publicShowcaseEnabled, mentionLinksEnabled } =
+      Object.fromEntries(entries);
     if (publicShowcaseEnabled !== undefined) {
       const result = await updateShowcase(guild, member, {
         enabled: publicShowcaseEnabled,
       });
       if (result.status !== 200) return result;
     }
-    if (Object.keys(values).length)
-      await prisma.guildConfig.upsert({
-        where: { guildId: guild.id },
-        create: { guildId: guild.id, ...values },
-        update: values,
-      });
+    if (typeof mentionLinksEnabled === "boolean")
+      await setMentionLinksEnabled(guild.id, mentionLinksEnabled, member.id);
   } else if (section === "message") {
     const kind = str(body.kind),
       channelId = str(body.channelId),

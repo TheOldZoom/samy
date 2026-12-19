@@ -49,7 +49,17 @@ type KoutubeData = {
   error?: string | null;
 };
 
+export const linkPlatforms = [
+  "x",
+  "bluesky",
+  "reddit",
+  "youtube",
+  "instagram",
+] as const;
+type LinkPlatform = (typeof linkPlatforms)[number];
+
 export type LinkHandler = {
+  platform: LinkPlatform;
   pattern: RegExp;
   run: (match: RegExpMatchArray) => Promise<Container[] | null>;
 };
@@ -436,8 +446,13 @@ async function fetchInstagram(path: string, url: string): Promise<Post | null> {
   }
 }
 
-function handler(pattern: RegExp, run: LinkHandler["run"]): LinkHandler {
+function handler(
+  platform: LinkPlatform,
+  pattern: RegExp,
+  run: LinkHandler["run"],
+): LinkHandler {
   return {
+    platform,
     pattern,
     async run(match) {
       const key = `${pattern.source}\0${match[0]}`;
@@ -474,6 +489,7 @@ function handler(pattern: RegExp, run: LinkHandler["run"]): LinkHandler {
 
 export const linkHandlers: LinkHandler[] = [
   handler(
+    "x",
     /https?:\/\/(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|fixupx|vxtwitter|fixvx)\.com\/\w+\/(?:web\/)?status\/(\d+)/i,
     async ([, id]) =>
       buildThread(await fetchX(id!), (r) => fetchX(r.status), {
@@ -483,6 +499,7 @@ export const linkHandlers: LinkHandler[] = [
   ),
 
   handler(
+    "bluesky",
     /https?:\/\/(?:www\.)?bsky\.app\/profile\/([\w.:-]+)\/post\/(\w+)/i,
     async ([, handle, rkey]) =>
       buildThread(
@@ -493,6 +510,7 @@ export const linkHandlers: LinkHandler[] = [
   ),
 
   handler(
+    "reddit",
     /https?:\/\/(?:(?:(?:www|old|new|np|m)\.)?reddit\.com\/(?:(?:r\/\w+\/)?comments\/(\w+)|r\/\w+\/s\/(\w+))|redd\.it\/(\w+))/i,
     async ([url, commentsId, shareToken, shortId]) => {
       const id = shareToken
@@ -512,6 +530,7 @@ export const linkHandlers: LinkHandler[] = [
   ),
 
   handler(
+    "youtube",
     /https?:\/\/(?:(?:(?:www|m|music)\.)?youtube\.com\/(?:(?:watch|playlist)\?[^\s<]+|(?:shorts|live|embed|channel|c|user)\/[^\s<]+|@[\w.-]+[^\s<]*)|youtu\.be\/[\w-]+[^\s<]*)/i,
     async ([url]) => {
       const post = await fetchKoutube(url!);
@@ -526,6 +545,7 @@ export const linkHandlers: LinkHandler[] = [
   ),
 
   handler(
+    "instagram",
     /https?:\/\/(?:www\.)?instagr(?:am\.com|\.am)\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]+)/i,
     async ([url, mediaKind, mediaCode]) => {
       const path = `${mediaKind!.toLowerCase().startsWith("reel") ? "reel" : mediaKind!.toLowerCase()}/${mediaCode}`;

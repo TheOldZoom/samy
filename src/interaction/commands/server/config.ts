@@ -43,7 +43,11 @@ const mentionLinks = new SubcommandGroup({
         if (!interaction.guildId) return;
         await interaction.defer(true);
 
-        await setMentionLinksEnabled(interaction.guildId, true);
+        await setMentionLinksEnabled(
+          interaction.guildId,
+          true,
+          interaction.user.id,
+        );
         await interaction.reply(
           response("Mention-triggered link previews are now enabled."),
         );
@@ -56,7 +60,11 @@ const mentionLinks = new SubcommandGroup({
         if (!interaction.guildId) return;
         await interaction.defer(true);
 
-        await setMentionLinksEnabled(interaction.guildId, false);
+        await setMentionLinksEnabled(
+          interaction.guildId,
+          false,
+          interaction.user.id,
+        );
         await interaction.reply(
           response("Mention-triggered link previews are now disabled."),
         );

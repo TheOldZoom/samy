@@ -1,5 +1,6 @@
 import { Events } from "discord.js";
 import Event from "@/classes/Event";
+import { isModuleEnabled } from "@/modules/settings";
 import prisma from "@/libs/Prisma";
 import { withModerationLock } from "@/utils/moderationLocks";
 
@@ -12,7 +13,8 @@ export default new Event({
           guildId_userId: { guildId: member.guild.id, userId: member.id },
         },
       });
-      if (!jailed) return;
+      if (!jailed || !(await isModuleEnabled(member.guild.id, "moderation")))
+        return;
       await member.roles
         .add(jailed.roleId, "Reapplying jail on rejoin")
         .catch((error) => {

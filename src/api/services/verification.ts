@@ -6,6 +6,7 @@ import {
   type Guild,
 } from "discord.js";
 import type Client from "@/classes/Client";
+import { isModuleEnabled } from "@/modules/settings";
 import prisma from "@/libs/Prisma";
 import { recordGuildEvent } from "@/libs/Analytics";
 import {
@@ -57,6 +58,8 @@ function validToken(token: string) {
 }
 
 export async function issueVerificationToken(guild: Guild, userId: string) {
+  if (!(await isModuleEnabled(guild.id, "verification")))
+    return fail(410, "Verification is disabled for this server");
   const config = await prisma.guildConfig.findUnique({
     where: { guildId: guild.id },
     select: {
@@ -106,6 +109,8 @@ export async function inspectVerificationToken(body: Body): Promise<Result> {
   });
   if (!record || record.consumedAt || record.expiresAt <= new Date())
     return fail(410, "This verification link has expired or was already used");
+  if (!(await isModuleEnabled(record.guildId, "verification")))
+    return fail(410, "Verification is disabled for this server");
   const config = await prisma.guildConfig.findUnique({
     where: { guildId: record.guildId },
     select: { verificationEnabled: true, verificationRoleId: true },
@@ -293,6 +298,8 @@ export async function completeVerification(
       "Sign in with the Discord account that requested verification",
     );
 
+  if (!(await isModuleEnabled(record.guildId, "verification")))
+    return fail(410, "Verification is disabled for this server");
   const config = await prisma.guildConfig.findUnique({
     where: { guildId: record.guildId },
     select: {

@@ -1,4 +1,4 @@
-import { Client as DiscordClient, GatewayIntentBits, Routes } from "discord.js";
+import { Client as DiscordClient, GatewayIntentBits, Partials, Routes } from "discord.js";
 
 import Logger from "./Logger";
 import { LoadEvents } from "./Event";
@@ -9,6 +9,7 @@ import InteractionHandler, {
   LoadInteractionHandlers,
 } from "@/interaction/Handler";
 
+import { createModuleRegistry } from "@/modules";
 import prisma from "@/libs/Prisma";
 import { trackGuildMembership } from "@/libs/GuildMembershipTracking";
 
@@ -35,6 +36,7 @@ export default class Client extends DiscordClient {
 
   commands = new Map<string, Command>();
   contextCommands = new Map<string, ContextCommand>();
+  readonly moduleRegistry = createModuleRegistry(this);
 
   interactionHandlers: {
     buttons: Map<string, InteractionHandler>;
@@ -48,6 +50,7 @@ export default class Client extends DiscordClient {
 
   constructor() {
     super({
+      partials: [Partials.Message],
       intents: [
         GatewayIntentBits.Guilds,
         GatewayIntentBits.GuildMembers,
@@ -57,6 +60,8 @@ export default class Client extends DiscordClient {
         GatewayIntentBits.GuildInvites,
         GatewayIntentBits.GuildModeration,
         GatewayIntentBits.GuildExpressions,
+        GatewayIntentBits.AutoModerationConfiguration,
+        GatewayIntentBits.AutoModerationExecution,
       ],
     });
   }
@@ -115,7 +120,13 @@ export default class Client extends DiscordClient {
     );
 
     trackGuildMembership(this);
-    return super.login(token);
+    await this.moduleRegistry.initialize();
+    try {
+      return await super.login(token);
+    } catch (error) {
+      await this.moduleRegistry.cleanup();
+      throw error;
+    }
   }
 
   async getShardId(guildId: string): Promise<number> {
@@ -240,6 +251,7 @@ export default class Client extends DiscordClient {
 
     this.logger.info("All interactions finished");
 
+    await this.moduleRegistry.cleanup();
     const discordStartedAt = performance.now();
     await super.destroy();
     this.logger.debug(

@@ -1,5 +1,6 @@
 import { Events } from "discord.js";
 import Event from "@/classes/Event";
+import { isModuleEnabled } from "@/modules/settings";
 import prisma from "@/libs/Prisma";
 
 export default new Event({
@@ -12,7 +13,8 @@ export default new Event({
       },
     });
 
-    if (!forced) return;
+    if (!forced || !(await isModuleEnabled(member.guild.id, "moderation")))
+      return;
 
     await member
       .setNickname(forced.nickname, "Forced nickname (member rejoined)")

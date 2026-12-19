@@ -1,15 +1,20 @@
 import type Client from "@/classes/Client";
+import { discoverCommands } from "@/modules/runtime";
+import { moduleForCommand } from "@/modules/catalog";
 import { publicJson } from "../../http/public-response";
 
 export function commandsRoute(client: Client, headers: Record<string, string>) {
   return publicJson(
     {
-      data: [...client.commands.values()]
-        .filter((command) => command.name !== "debug")
+      data: discoverCommands(client)
         .map((command) => ({
           name: command.name,
           description: command.data.description,
           category: command.category,
+          module:
+            command.moduleId ??
+            moduleForCommand(command.name, command.category) ??
+            null,
           options: command.data.options ?? [],
           permissions: command.data.default_member_permissions ?? null,
           cooldown: command.cooldown ?? null,

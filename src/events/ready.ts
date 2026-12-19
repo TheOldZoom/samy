@@ -2,7 +2,6 @@ import { Events } from "discord.js";
 import Event from "../classes/Event";
 import { RegisterCommands } from "@/classes/Command";
 import { startAnalytics } from "@/libs/Analytics";
-import { refreshInviteCache } from "@/libs/InviteTracking";
 
 export default new Event({
   name: Events.ClientReady,
@@ -27,7 +26,5 @@ export default new Event({
 
     await RegisterCommands(client);
     startAnalytics();
-    for (const guild of client.guilds.cache.values())
-      void refreshInviteCache(guild);
   },
 });

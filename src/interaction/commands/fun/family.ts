@@ -207,6 +207,7 @@ const marry = new SubcommandGroup({
 });
 
 export default new Command({
+  category: "social",
   name: "family",
   description: "Build and explore your family",
   everywhere: true,

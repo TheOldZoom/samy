@@ -536,6 +536,7 @@ export async function sendServerLog(
   client: Client,
   guild: Guild,
   input: ServerLogInput,
+  options: { reportFailure?: boolean } = {},
 ) {
   const config = await getConfig(guild.id);
   if (!config) return;
@@ -550,7 +551,11 @@ export async function sendServerLog(
     config.logDefaultChannelId;
   if (!channelId) return;
   const channel = await guild.channels.fetch(channelId).catch(() => null);
-  if (!channel?.isTextBased() || !("send" in channel)) return;
+  if (!channel?.isTextBased() || !("send" in channel)) {
+    if (options.reportFailure)
+      throw new Error("The configured Discord log channel is unavailable");
+    return;
+  }
 
   const payload = v2(buildLogContainer(guild, input));
   let delivered = false;
@@ -637,6 +642,8 @@ export async function sendServerLog(
         { category: input.category },
         "Server log channel permissions are missing",
       );
+      if (options.reportFailure)
+        throw new Error("Server log channel permissions are missing");
       return;
     }
 
@@ -651,6 +658,7 @@ export async function sendServerLog(
         { err: error, category: input.category },
         "Could not send server log",
       );
+      if (options.reportFailure) throw error;
       return;
     }
   }

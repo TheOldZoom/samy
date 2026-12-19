@@ -55,6 +55,10 @@ export async function guildRoute(
       range: query.get("range"),
     };
   }
+  if (request.method === "GET" && resource === "automod") {
+    const query = new URL(request.url).searchParams;
+    body = { view: query.get("view"), cursor: query.get("cursor"), userId: query.get("userId") };
+  }
   const action: GuildAction = {
     guildId,
     userId,
@@ -104,10 +108,9 @@ export async function guildRoute(
     return Response.json(
       {
         error: {
-          message:
-            request.method === "PUT"
-              ? "Setting could not be saved"
-              : "Samy couldn’t load this server",
+          message: ["PUT", "PATCH"].includes(request.method)
+            ? "Setting could not be saved"
+            : "Samy couldn’t load this server",
         },
       },
       { status: 503 },

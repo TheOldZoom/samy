@@ -1,5 +1,6 @@
 import { escapeMarkdown, Events } from "discord.js";
 
+import { isModuleEnabled } from "@/modules/settings";
 import Event from "@/classes/Event";
 import { getAfkStatus, removeAfkStatus } from "@/utils/afk";
 import { icons } from "@/utils/icons";
@@ -10,6 +11,16 @@ export default new Event({
   async execute(_client, message) {
     if (message.author.bot || !message.guildId) return;
 
+    const mentioned = [...message.mentions.users.values()].filter(
+      (user) => user.id !== message.author.id && !user.bot,
+    );
+    if (
+      ![message.author, ...mentioned].some((user) =>
+        getAfkStatus(message.guildId!, user.id),
+      )
+    )
+      return;
+    if (!(await isModuleEnabled(message.guildId, "afk"))) return;
     const lines: string[] = [];
     const authorStatus = getAfkStatus(message.guildId, message.author.id);
     if (
@@ -19,8 +30,7 @@ export default new Event({
       lines.push(`Welcome back! Your AFK status was removed.`);
     }
 
-    for (const user of message.mentions.users.values()) {
-      if (user.id === message.author.id || user.bot) continue;
+    for (const user of mentioned) {
       const status = getAfkStatus(message.guildId, user.id);
       if (!status) continue;
 

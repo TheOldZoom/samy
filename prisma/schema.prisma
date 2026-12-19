@@ -413,3 +413,137 @@ model CommandUsage {
   commandKey String @id
   count      BigInt @default(0)
 }
+
+model GuildFeatureSetting {
+  guildId String
+  key     String
+  enabled Boolean?
+  config  Json     @default("{}")
+
+  @@id([guildId, key])
+}
+
+model GuildFeatureAudit {
+  id        String   @id @default(uuid())
+  guildId   String
+  actorId   String
+  changes   Json
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt])
+}
+
+model GuildStickyMessage {
+  guildId   String
+  channelId String
+  messageId String
+  postedAt  DateTime @default(now())
+
+  @@id([guildId, channelId])
+}
+
+model AutoModConfig {
+  guildId    String  @id
+  revision   Int     @default(0)
+  enabled    Boolean @default(true)
+  expiryDays Int     @default(30)
+  steps      Json    @default("[]")
+}
+
+model AutoModRule {
+  id            String   @id @default(uuid())
+  guildId       String
+  revision      Int      @default(1)
+  definition    Json
+  deleted       Boolean  @default(false)
+  revisions     AutoModRuleRevision[]
+  native        AutoModNativeRule?
+
+  @@index([guildId, deleted])
+}
+
+model AutoModRuleRevision {
+  ruleId     String
+  revision   Int
+  definition Json
+  actorId    String
+  createdAt  DateTime @default(now())
+  rule       AutoModRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, revision])
+}
+
+model AutoModNativeRule {
+  ruleId           String      @id
+  discordId        String?     @unique
+  guildId          String
+  adopted          Boolean     @default(false)
+  state            String      @default("pending")
+  error            String?
+  snapshot         Json?
+  rule             AutoModRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([guildId])
+}
+
+model AutoModException {
+  guildId  String
+  ruleId   String @default("")
+  kind     String
+  targetId String
+
+  @@id([guildId, ruleId, kind, targetId])
+}
+
+model AutoModIncident {
+  id          String   @id @default(uuid())
+  guildId     String
+  userId      String
+  channelId   String?
+  messageId   String?
+  content     String?
+  evidence    Json     @default("[]")
+  matches     Json
+  native      Json
+  createdAt   DateTime @default(now())
+  dueAt       DateTime
+  processedAt DateTime?
+  caseId      String?
+  caseNumber  Int?
+  strike      AutoModStrike?
+  attempts    AutoModActionAttempt[]
+
+  @@unique([guildId, messageId])
+  @@index([guildId, userId, createdAt])
+  @@index([guildId, createdAt, id])
+  @@index([processedAt, dueAt])
+  @@index([createdAt])
+}
+
+model AutoModStrike {
+  incidentId   String   @id
+  guildId      String
+  userId       String
+  weight       Int
+  expiresAt    DateTime
+  reversedAt   DateTime?
+  reversedBy   String?
+  reversalReason String?
+  incident     AutoModIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, userId, expiresAt])
+}
+
+model AutoModActionAttempt {
+  incidentId String
+  slot       String
+  action     String
+  status     String   @default("pending")
+  detail     String?
+  payload    Json
+  updatedAt  DateTime @updatedAt
+  incident   AutoModIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@id([incidentId, slot])
+  @@index([status, updatedAt])
+}

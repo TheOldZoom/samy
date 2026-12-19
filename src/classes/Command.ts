@@ -25,6 +25,12 @@ import type Client from "./Client";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import {
+  commandCategory,
+  type CommandCategory,
+  type ModuleId,
+} from "@/modules/catalog";
+
 const DEFAULT_COOLDOWN = 2.5;
 
 const EPHEMERAL_OPTION: APIApplicationCommandBasicOption = {
@@ -112,6 +118,7 @@ export class SubcommandGroup {
 }
 
 export interface CommandOptions {
+  category?: CommandCategory;
   name: string;
   description: string;
   options?: APIApplicationCommandBasicOption[];
@@ -137,7 +144,9 @@ export interface ResolvedCommand {
 
 export default class Command {
   public readonly data: RESTPostAPIChatInputApplicationCommandsJSONBody;
-  public category = "utility";
+  public category: CommandCategory;
+  public moduleId?: ModuleId;
+  private readonly declaredCategory?: CommandCategory;
 
   public readonly cooldown?: number;
   public readonly dailyLimit?: number;
@@ -150,6 +159,8 @@ export default class Command {
   public readonly subcommandGroups = new Map<string, SubcommandGroup>();
 
   constructor(options: CommandOptions) {
+    this.declaredCategory = options.category;
+    this.category = options.category ?? "utility";
     for (const subcommand of options.subcommands ?? []) {
       this.subcommands.set(subcommand.name, subcommand);
     }
@@ -221,6 +232,10 @@ export default class Command {
 
   get name() {
     return this.data.name;
+  }
+
+  setCategoryFromDirectory(directory: string) {
+    this.category = this.declaredCategory ?? commandCategory(directory);
   }
 
   resolve(interaction: ChatInputCommandInteraction): ResolvedCommand {
@@ -308,6 +323,7 @@ export interface ContextCommandOptions {
 
 export class ContextCommand {
   public readonly data: RESTPostAPIContextMenuApplicationCommandsJSONBody;
+  public category: CommandCategory = "utility";
   public readonly cooldown?: number;
   public readonly dailyLimit?: number;
   public readonly execute: ContextCommandOptions["execute"];
@@ -373,7 +389,7 @@ export async function LoadCommands(client: Client) {
         "Duplicate command replaced",
       );
     }
-    command.category = file.split("/").at(-2) ?? "utility";
+    command.setCategoryFromDirectory(file.split("/").at(-2) ?? "utility");
     client.commands.set(command.name, command);
     client.logger.debug({ command: command.name, file }, "Loaded command");
     client.logger.info("[COMMAND]:".padEnd(10) + " " + command.name);
@@ -397,6 +413,7 @@ export async function LoadCommands(client: Client) {
         "Duplicate context command replaced",
       );
     }
+    command.category = commandCategory(file.split("/").at(-2) ?? "utility");
     client.contextCommands.set(command.key, command);
     client.logger.debug(
       { command: command.name, key: command.key, file },

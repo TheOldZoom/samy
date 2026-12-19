@@ -5,6 +5,7 @@ import {
   type PartialMessage,
 } from "discord.js";
 import Event from "@/classes/Event";
+import prisma from "@/libs/Prisma";
 import {
   getCachedMessageAuthorIsBot,
   getCachedMessageContent,
@@ -19,6 +20,16 @@ export default new Event({
   execute: async (client, message) => {
     const full = message as Message | PartialMessage;
     if (!full.guild) return;
+    const deletedByAutoMod = await prisma.autoModActionAttempt
+      .findFirst({
+        where: {
+          slot: "delete",
+          status: { in: ["running", "completed", "uncertain"] },
+          incident: { guildId: full.guild.id, messageId: full.id },
+        },
+        select: { incidentId: true },
+      })
+      .catch(() => null);
     const before = getCachedMessageContent(full.guild.id, full.id);
     const authorIsBot =
       full.author?.bot ??
@@ -44,6 +55,7 @@ export default new Event({
       channelId: full.channelId,
       metadata: { count: 1 },
     });
+    if (deletedByAutoMod) return;
     await sendServerLog(client, full.guild, {
       category: "messages",
       action: "delete",

@@ -11,6 +11,8 @@ import {
 
 import type Client from "@/classes/Client";
 import { createInteraction } from "@/classes/Interaction";
+import { moduleForComponent } from "@/modules/catalog";
+import { commandAccess } from "@/modules/settings";
 import prisma from "@/libs/Prisma";
 import { Container, Text, v2 } from "@/utils/ui/components";
 import { parseComponentId } from "./ComponentId";
@@ -217,8 +219,22 @@ async function handleCommand(
     return;
   }
 
-  if (cooldown) {
-    const expires = client.useCooldown(key, userId, cooldown);
+  const access = await commandAccess(
+    interaction,
+    command.name,
+    command.category,
+    command.moduleId,
+  );
+  if (access.error) {
+    await denyInteraction(interaction, access.error);
+    return;
+  }
+
+  const effectiveCooldown = access.cooldown ?? cooldown;
+  if (effectiveCooldown) {
+    const cooldownKey =
+      access.cooldown === undefined ? key : `${interaction.guildId}:${key}`;
+    const expires = client.useCooldown(cooldownKey, userId, effectiveCooldown);
 
     if (expires) {
       client.logger.debug(
@@ -366,11 +382,19 @@ async function handleContextCommand(
 
   LogInteraction(client, interaction, key);
 
-  if (command.cooldown) {
+  const access = await commandAccess(interaction, key, command.category);
+  if (access.error) {
+    await denyInteraction(interaction, access.error);
+    return;
+  }
+  const effectiveCooldown = access.cooldown ?? command.cooldown;
+  if (effectiveCooldown) {
+    const cooldownKey =
+      access.cooldown === undefined ? key : `${interaction.guildId}:${key}`;
     const expires = client.useCooldown(
-      key,
+      cooldownKey,
       interaction.user.id,
-      command.cooldown,
+      effectiveCooldown,
     );
 
     if (expires) {
@@ -501,6 +525,20 @@ async function handleAutocomplete(
     "Autocomplete execution started",
   );
   try {
+    const access = await commandAccess(
+      interaction,
+      command.name,
+      command.category,
+      command.moduleId,
+    );
+    if (
+      access.error ||
+      (command.defaultMemberPermissions !== undefined &&
+        !interaction.memberPermissions?.has(command.defaultMemberPermissions))
+    ) {
+      await interaction.respond([]);
+      return;
+    }
     await execute(client, wrapped);
     client.logger.debug(
       {
@@ -557,6 +595,8 @@ async function handleComponent(
   LogInteraction(client, interaction, handler.key);
   const executionStartedAt = performance.now();
   try {
+    if (!(await componentAvailable(client, interaction, parsed.feature)))
+      return;
     await handler.execute(client, createInteraction(interaction), parsed);
     client.logger.debug(
       {
@@ -614,6 +654,8 @@ async function handleModal(
   LogInteraction(client, interaction, handler.key);
   const executionStartedAt = performance.now();
   try {
+    if (!(await componentAvailable(client, interaction, parsed.feature)))
+      return;
     await handler.execute(client, createInteraction(interaction), parsed);
     client.logger.debug(
       {
@@ -635,4 +677,34 @@ async function handleModal(
     );
     await replyInteractionError(client, interaction);
   }
+}
+
+async function denyInteraction(
+  interaction:
+    | ChatInputCommandInteraction
+    | ContextMenuCommandInteraction
+    | MessageComponentInteraction
+    | ModalSubmitInteraction,
+  content: string,
+) {
+  await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+}
+
+async function componentAvailable(
+  client: Client,
+  interaction: MessageComponentInteraction | ModalSubmitInteraction,
+  feature: string,
+) {
+  const name = feature === "verification" ? "verify" : feature;
+  const command = client.commands.get(name);
+  if (!command) return true;
+  const access = await commandAccess(
+    interaction,
+    name,
+    command.category,
+    command.moduleId ?? moduleForComponent(feature),
+  );
+  if (!access.error) return true;
+  await denyInteraction(interaction, access.error);
+  return false;
 }

@@ -1,11 +1,10 @@
-import { DiscordAPIError, Events } from "discord.js";
+import { DiscordAPIError } from "discord.js";
 
-import Event from "@/classes/Event";
 import type Client from "@/classes/Client";
 import prisma from "@/libs/Prisma";
 import { withModerationLock } from "@/utils/moderationLocks";
 
-async function expireModerationActions(client: Client) {
+export async function expireModerationActions(client: Client) {
   const now = new Date();
   for (const row of await prisma.temporaryAction.findMany({
     where: { expiresAt: { lte: now } },
@@ -69,22 +68,3 @@ async function expireModerationActions(client: Client) {
     }
   }
 }
-export default new Event({
-  name: Events.ClientReady,
-  once: true,
-  async execute(client) {
-    await expireModerationActions(client);
-    let running = false;
-    setInterval(() => {
-      if (running) return;
-      running = true;
-      void expireModerationActions(client)
-        .catch((error) =>
-          client.logger.error({ err: error }, "Moderation expiry check failed"),
-        )
-        .finally(() => {
-          running = false;
-        });
-    }, 60_000).unref();
-  },
-});

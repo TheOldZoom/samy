@@ -1,0 +1,1 @@
+ALTER TABLE "AutoModIncident" ADD COLUMN "evidence" JSONB NOT NULL DEFAULT '[]';

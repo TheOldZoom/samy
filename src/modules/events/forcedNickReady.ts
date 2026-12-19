@@ -1,5 +1,6 @@
 import { Events } from "discord.js";
 import Event from "@/classes/Event";
+import { isModuleEnabled } from "@/modules/settings";
 import prisma from "@/libs/Prisma";
 
 const CHUNK_SIZE = 100;
@@ -29,7 +30,7 @@ export default new Event({
         client.guilds.cache.get(guildId) ??
         (await client.guilds.fetch(guildId).catch(() => null));
 
-      if (!guild) continue;
+      if (!guild || !(await isModuleEnabled(guildId, "moderation"))) continue;
 
       for (let i = 0; i < guildRows.length; i += CHUNK_SIZE) {
         const chunk = guildRows.slice(i, i + CHUNK_SIZE);

@@ -66,45 +66,7 @@ export async function LoadEvents(client: Client) {
       (await import(file)) as { default: Event<keyof ClientEvents> }
     ).default;
 
-    client.logger.info(`${`[EVENT]:`.padEnd(10)} ${event.name}`);
-
-    client.logger.debug(
-      { event: event.name, once: event.once, file },
-      "Loaded event listener",
-    );
-
-    const listener = (...args: ClientEvents[keyof ClientEvents]) => {
-      const eventStartedAt = performance.now();
-      client.logger.debug({ event: event.name }, "Event execution started");
-
-      void Promise.resolve()
-        .then(() => event.execute(client, ...args))
-        .then(() => {
-          client.logger.debug(
-            {
-              event: event.name,
-              durationMs: Math.round(performance.now() - eventStartedAt),
-            },
-            "Event execution completed",
-          );
-        })
-        .catch((error) => {
-          client.logger.error(
-            {
-              err: error,
-              event: event.name,
-              durationMs: Math.round(performance.now() - eventStartedAt),
-            },
-            "Event execution failed",
-          );
-        });
-    };
-
-    if (event.once) {
-      client.once(event.name, listener as never);
-    } else {
-      client.on(event.name, listener as never);
-    }
+    registerEvent(client, event, file);
   }
 
   client.logger.debug(
@@ -114,4 +76,48 @@ export async function LoadEvents(client: Client) {
     },
     "Events loaded",
   );
+}
+
+export function registerEvent<K extends keyof ClientEvents>(
+  client: Client,
+  event: Event<K>,
+  file?: string,
+) {
+  client.logger.info(`${"[EVENT]:".padEnd(10)} ${event.name}`);
+  client.logger.debug(
+    { event: event.name, once: event.once, file },
+    "Loaded event listener",
+  );
+
+  const listener = (...args: ClientEvents[K]) => {
+    const startedAt = performance.now();
+    client.logger.debug({ event: event.name }, "Event execution started");
+    void Promise.resolve()
+      .then(() => event.execute(client, ...args))
+      .then(() =>
+        client.logger.debug(
+          {
+            event: event.name,
+            durationMs: Math.round(performance.now() - startedAt),
+          },
+          "Event execution completed",
+        ),
+      )
+      .catch((error) =>
+        client.logger.error(
+          {
+            err: error,
+            event: event.name,
+            durationMs: Math.round(performance.now() - startedAt),
+          },
+          "Event execution failed",
+        ),
+      );
+  };
+
+  if (event.once) client.once(event.name, listener);
+  else client.on(event.name, listener);
+  return () => {
+    client.off(event.name, listener);
+  };
 }

@@ -15,7 +15,7 @@ export default new Event({
     if (!invite.guild) return;
     const guild = client.guilds.cache.get(invite.guild.id);
     if (!guild) return;
-    updateInviteSnapshot(guild, invite, true);
+    await updateInviteSnapshot(guild, invite, true);
     const actorId = await findAuditActorId(
       guild,
       AuditLogEvent.InviteDelete,

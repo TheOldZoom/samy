@@ -1,8 +1,7 @@
 import { ApplicationCommandOptionType, PermissionFlagsBits } from "discord.js";
 import Command from "@/classes/Command";
 import prisma from "@/libs/Prisma";
-import { withModerationLock } from "@/utils/moderationLocks";
-import { applyJailPermissions } from "@/utils/jailPermissions";
+import { jailMember } from "@/utils/jailMember";
 import { msToHuman, parseDuration } from "@/utils/duration";
 import { formatWorkProgress } from "@/utils/workProgress";
 import {
@@ -108,85 +107,33 @@ export default new Command({
       );
 
     const expiresAt = durationMs ? new Date(Date.now() + durationMs) : null;
-    await withModerationLock(interaction.guild.id, userId, "jail", async () => {
-      const existing = await prisma.jailedMember.findUnique({
-        where: { guildId_userId: { guildId: interaction.guild!.id, userId } },
-      });
-      const hadRole = member.roles.cache.has(jailRole.id);
-      const startedAt = Date.now();
-      let lastProgressUpdate = 0;
-      await applyJailPermissions(
-        interaction.guild!,
-        jailRole.id,
-        config.jailChannelId!,
-        async (completed, total) => {
-          if (Date.now() - lastProgressUpdate < 3_000 && completed !== total)
-            return;
-          lastProgressUpdate = Date.now();
-          try {
-            await interaction.reply(
-              response(
-                formatWorkProgress("Jail", completed, total, startedAt),
-                true,
-              ),
-            );
-          } catch (error) {
-            client.logger.warn(
-              { err: error, guildId: interaction.guild!.id },
-              "Could not update jail progress",
-            );
-          }
-        },
-      );
-      try {
-        await member.roles.add(jailRole, `${interaction.user.tag}: ${reason}`);
-        await prisma.jailedMember.upsert({
-          where: { guildId_userId: { guildId: interaction.guild!.id, userId } },
-          create: {
-            guildId: interaction.guild!.id,
-            userId,
-            roleId: jailRole.id,
-          },
-          update: { roleId: jailRole.id },
-        });
-        if (expiresAt) {
-          await prisma.temporaryAction.upsert({
-            where: {
-              guildId_userId_type: {
-                guildId: interaction.guild!.id,
-                userId,
-                type: "jail",
-              },
-            },
-            create: {
-              guildId: interaction.guild!.id,
-              userId,
-              type: "jail",
-              roleId: jailRole.id,
-              expiresAt,
-            },
-            update: { roleId: jailRole.id, expiresAt },
-          });
-        } else {
-          await prisma.temporaryAction.deleteMany({
-            where: { guildId: interaction.guild!.id, userId, type: "jail" },
-          });
+    const startedAt = Date.now();
+    let lastProgressUpdate = 0;
+    await jailMember(
+      member,
+      jailRole,
+      config.jailChannelId,
+      `${interaction.user.tag}: ${reason}`,
+      expiresAt,
+      async (completed, total) => {
+        if (Date.now() - lastProgressUpdate < 3_000 && completed !== total)
+          return;
+        lastProgressUpdate = Date.now();
+        try {
+          await interaction.reply(
+            response(
+              formatWorkProgress("Jail", completed, total, startedAt),
+              true,
+            ),
+          );
+        } catch (error) {
+          client.logger.warn(
+            { err: error, guildId: member.guild.id },
+            "Could not update jail progress",
+          );
         }
-      } catch (error) {
-        if (!existing) {
-          if (!hadRole)
-            await member.roles
-              .remove(jailRole, "Jail setup failed")
-              .catch(() => null);
-          await prisma.jailedMember
-            .deleteMany({
-              where: { guildId: interaction.guild!.id, userId },
-            })
-            .catch(() => null);
-        }
-        throw error;
-      }
-    });
+      },
+    );
 
     const record = await createCase({
       guildId: interaction.guild.id,

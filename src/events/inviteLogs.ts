@@ -11,7 +11,7 @@ export default new Event({
     if (!invite.guild) return;
     const guild = client.guilds.cache.get(invite.guild.id);
     if (!guild) return;
-    updateInviteSnapshot(guild, invite);
+    await updateInviteSnapshot(guild, invite);
     await recordGuildEvent({
       guildId: guild.id,
       type: "invite_create",

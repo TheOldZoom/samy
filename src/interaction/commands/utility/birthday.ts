@@ -61,6 +61,7 @@ function parseTimeZone(value: string) {
 }
 
 export default new Command({
+  category: "social",
   name: "birthday",
   description: "Manage your birthday",
   everywhere: true,

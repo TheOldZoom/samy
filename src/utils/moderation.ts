@@ -6,6 +6,7 @@ import {
 } from "discord.js";
 import type Client from "@/classes/Client";
 import prisma from "@/libs/Prisma";
+import type { Prisma } from "@/libs/prisma/client";
 import { icons } from "@/utils/icons";
 import { Container, Text, v2 } from "@/utils/ui/components";
 import {
@@ -14,6 +15,7 @@ import {
   invokeTypeFromAction,
   renderInvokeMessage,
   type InvokeMessageContext,
+  type InvokeDmType,
 } from "@/libs/invokeMessages";
 import { cacheDiscordUsers } from "@/utils/userCache";
 import { recordGuildEvent } from "@/libs/Analytics";
@@ -40,11 +42,7 @@ export function canModerate(actor: GuildMember, target: GuildMember) {
   );
 }
 
-export async function createCase({
-  user,
-  moderator,
-  ...data
-}: {
+type CaseInput = {
   guildId: string;
   type: string;
   user: User | string;
@@ -52,24 +50,33 @@ export async function createCase({
   reason: string;
   durationMs?: number | null;
   expiresAt?: Date | null;
-}) {
-  const record = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${data.guildId}))`;
-    const last = await tx.moderationCase.findFirst({
-      where: { guildId: data.guildId },
-      orderBy: { number: "desc" },
-      select: { number: true },
-    });
-    return tx.moderationCase.create({
-      data: {
-        ...data,
-        userId: typeof user === "string" ? user : user.id,
-        moderatorId: moderator.id,
-        durationMs: data.durationMs == null ? null : BigInt(data.durationMs),
-        number: (last?.number ?? 0) + 1,
-      },
-    });
+};
+
+export async function createCaseInTransaction(
+  tx: Prisma.TransactionClient,
+  { user, moderator, ...data }: CaseInput,
+) {
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${data.guildId}))`;
+  const last = await tx.moderationCase.findFirst({
+    where: { guildId: data.guildId },
+    orderBy: { number: "desc" },
+    select: { number: true },
   });
+  return tx.moderationCase.create({
+    data: {
+      ...data,
+      userId: typeof user === "string" ? user : user.id,
+      moderatorId: moderator.id,
+      durationMs: data.durationMs == null ? null : BigInt(data.durationMs),
+      number: (last?.number ?? 0) + 1,
+    },
+  });
+}
+
+export async function createCase({ user, moderator, ...data }: CaseInput) {
+  const record = await prisma.$transaction((tx) =>
+    createCaseInTransaction(tx, { ...data, user, moderator }),
+  );
 
   // A profile write must not invalidate a case for a completed Discord action.
   const profiles = typeof user === "string" ? [moderator] : [moderator, user];
@@ -111,8 +118,12 @@ export async function notify(
   reason: string,
   caseNumber: number,
   duration?: string,
+  options: { type?: InvokeDmType; reportFailure?: boolean } = {},
 ) {
-  const type = invokeTypeFromAction(action);
+  const failed = (error: unknown) => {
+    if (options.reportFailure) throw error;
+  };
+  const type = options.type ?? invokeTypeFromAction(action);
   const actionIcon =
     action === "ban" || action === "temporary ban"
       ? icons.ban
@@ -156,7 +167,7 @@ export async function notify(
           ...fallback.message.body,
           allowedMentions: { parse: [] },
         })
-        .catch(() => null);
+        .catch(failed);
     return;
   }
 
@@ -197,7 +208,7 @@ export async function notify(
     if (!fallback.success) return;
     await target
       .send({ ...fallback.message.body, allowedMentions: { parse: [] } })
-      .catch(() => null);
+      .catch(failed);
     return;
   }
 
@@ -206,7 +217,7 @@ export async function notify(
       ...built.message.body,
       allowedMentions: { parse: [] },
     })
-    .catch(() => null);
+    .catch(failed);
 }
 
 export function hasBotPermission(guild: Guild, permission: bigint) {
