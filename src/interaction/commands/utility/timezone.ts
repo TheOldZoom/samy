@@ -81,6 +81,10 @@ export default new Command({
           },
           update: { timezone },
         });
+        await prisma.birthday.updateMany({
+          where: { userId: interaction.user.id },
+          data: { timezone },
+        });
 
         await interaction.reply({
           ...v2(

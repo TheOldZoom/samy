@@ -18,6 +18,7 @@ import {
   lockdownConfig,
   rmuteConfig,
 } from "@/interaction/config/moderation";
+import birthdays from "@/interaction/config/birthdays";
 import verification from "@/interaction/config/verification";
 
 function response(content: string) {
@@ -341,5 +342,6 @@ export default new Command({
     rmuteConfig,
     jailConfig,
     lockdownConfig,
+    birthdays,
   ],
 });

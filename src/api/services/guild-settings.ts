@@ -20,6 +20,10 @@ import {
 import { withModerationLock } from "@/utils/moderationLocks";
 import { previewMemberMessage } from "./member-message-preview";
 import {
+  parseBirthdayChanges,
+  updateBirthdaySettings,
+} from "./birthday-settings";
+import {
   buildInvokeMessage,
   isInvokeTarget,
   isInvokeTypeForTarget,
@@ -691,5 +695,11 @@ export async function updateGuildSettings(
       }
     }
     await prisma.$transaction(writes);
+  } else if (section === "birthdays") {
+    if (!isAdmin) return fail(403, "Administrator permission is required");
+    const changes = parseBirthdayChanges(body.changes);
+    if (typeof changes === "string") return fail(400, changes);
+    const result = await updateBirthdaySettings(guild, changes);
+    if (!result.ok) return fail(result.status, result.message);
   } else return fail(400, "Unknown setting");
 }

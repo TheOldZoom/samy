@@ -32,7 +32,6 @@
 ### Utilities
 
 - [x] `/ping` Check if the bot is online
-- [ ] `/status` View the bot's current status
 - [x] `/user` View information about a user
 - [x] `/server` View information about the server
 - [x] `/emoji` View information about an emoji
@@ -83,7 +82,7 @@
 - [ ] `/pat` Pat a user
 - [ ] `/wave` Wave at a user
 - [ ] `/highfive` High-five a user
-- [ ] `/birthday` Manage birthday settings
+- [x] `/birthday` Manage birthday settings
 - [ ] `/confess` Send and manage anonymous confessions
 
 ### Moderation
@@ -113,6 +112,7 @@
 - [x] `/lockdown` Toggle server-wide lockdown
 - [x] `/hide` Hide or unhide a channel
 - [x] `/say` Send a message as the bot
+- [ ] `/automod` Configure automatic moderation
 
 ### Server
 
@@ -157,6 +157,41 @@
 - [ ] Implement welcome DMs
   - [ ] Enable or disable welcome DMs
   - [ ] Configure welcome messages from the dashboard
+
+### Automod
+
+- [ ] Implement automod that works standalone and alongside Discord's built-in AutoMod
+  - [ ] Standalone rules (enforced by Samy itself)
+    - [ ] Spam (message rate and duplicate messages)
+    - [ ] Mass mentions
+    - [ ] Invite links
+    - [ ] Links and domain allow/block lists
+    - [ ] Banned words and regex patterns
+    - [ ] Excessive caps, emojis, and zalgo/repeated characters
+    - [ ] Attachment and sticker limits
+  - [ ] Discord AutoMod integration
+    - [ ] Create, edit, and delete native AutoMod rules from Samy (keyword, spam, mention spam, keyword presets)
+    - [ ] Choose per rule whether it runs natively on Discord or through Samy's standalone engine
+    - [ ] Sync existing native AutoMod rules into the database
+    - [ ] Listen to `AutoModerationActionExecution` and feed native triggers into the same pipeline
+    - [ ] Avoid double-handling when a message is already blocked by a native rule
+    - [ ] Fall back to standalone enforcement for checks Discord can't do (e.g. custom actions, escalation)
+  - [ ] Shared actions and escalation
+    - [ ] Actions: delete, warn, timeout, kick, ban, jail, log only
+    - [ ] Strike system with configurable thresholds and expiry
+    - [ ] Create `/warn`-compatible moderation cases for every automod action
+    - [ ] Optional DM to the user with the reason
+  - [ ] Exceptions and logging
+    - [ ] Exempt roles, channels, and users (per rule and global)
+    - [ ] Ignore members with Manage Server or the bot's higher roles
+    - [ ] Send automod logs to a configurable channel
+  - [ ] Commands
+    - [ ] `/automod` with `rules`, `enable`, `disable`, `exempt`, `strikes`, and `test` subcommands
+  - [ ] Manage automod rules, actions, and exemptions from the dashboard
+  - Design notes
+    - One pipeline, two sources. Standalone checks (from `messageCreate`) and native triggers (from `autoModerationActionExecution`) should both produce the same "violation" event, which then goes through exemptions, strikes, cases, and logging. That keeps it simple and avoids two parallel systems.
+    - Native rules are limited. Discord caps how many keyword rules a server can have and only supports a few actions (block, alert, timeout). Anything beyond that, such as strikes, kick/ban/jail, or case creation, has to run in Samy, which is why the native event feeds into the shared pipeline.
+    - Required permission and intent. Managing native rules needs the Manage Server permission for the bot, and receiving native execution events needs the `AutoModerationExecution` gateway intent.
 
 ### Leveling
 
@@ -276,27 +311,6 @@
   - [ ] Add cooldowns and abuse prevention
   - [ ] Manage settings from the dashboard
 
-### Text-to-Speech (TTS)
-
-- [ ] Implement a text-to-speech module
-  - [ ] Add Discord voice connection and audio playback support
-  - [ ] Implement a pluggable TTS provider architecture
-  - [ ] Support Google Text-to-Speech
-  - [ ] Support optional self-hosted TTS providers
-  - [ ] Configure dedicated TTS text channels
-  - [ ] Automatically read messages from configured channels
-  - [ ] Implement per-server audio queues
-  - [ ] Support multiple languages and voices
-  - [ ] Support per-user voice and speed preferences
-  - [ ] Support user, role, and channel restrictions
-  - [ ] Add configurable message length limits and cooldowns
-  - [ ] Filter URLs, mentions, emojis, and unsupported characters
-  - [ ] Support optional announcement of message authors
-  - [ ] Cache generated audio where appropriate
-  - [ ] Automatically disconnect when the voice channel is empty or inactive
-  - [ ] Handle voice reconnections and playback errors
-  - [ ] Manage TTS settings from the dashboard
-
 ## Website & Dashboard
 
 ### Module Management
@@ -314,6 +328,7 @@
 ### Command Management
 
 - [ ] Add a centralized command management page
+  - [ ] Register Automod in the module registry with Anti-Raid and Moderation as related modules
   - [ ] Display all available commands grouped by category
   - [ ] Enable or disable individual commands per server
   - [ ] Enable or disable entire command categories

@@ -21,6 +21,10 @@ import { changeLockdown } from "./lockdown-action";
 import { getModerationJob, queueModerationJob } from "./moderation-jobs";
 import { sendVerificationPanel, updateGuildSettings } from "./guild-settings";
 import { previewMemberMessage } from "./member-message-preview";
+import {
+  previewBirthdayMessage,
+  sendBirthdayTest,
+} from "./birthday-settings";
 import { previewInvokeMessage, sendInvokeTest } from "./invoke-message";
 import { publishMessage } from "./publish-message";
 import { listVerificationFlags, reviewVerificationFlag } from "./verification";
@@ -218,6 +222,10 @@ async function executeForGuild(
     return sendInvokeTest(client, guild, member, body);
   if (action.method === "POST" && action.resource === "messages")
     return publishMessage(client, guild, body, member.user);
+  if (action.method === "POST" && action.resource === "birthdays-preview")
+    return previewBirthdayMessage(guild, body);
+  if (action.method === "POST" && action.resource === "birthdays-test")
+    return sendBirthdayTest(client, guild, member, body);
   if (action.method === "PUT" && action.resource === "settings")
     return saveSettings(client, guild, isAdmin, body, member);
   return fail(405, "Method not allowed");

@@ -18,6 +18,7 @@ model User {
   parentAdoptions    Adoption[]      @relation("AdoptionParent")
   childAdoptions     Adoption[]      @relation("AdoptionChild")
   afkStatuses        AfkStatus[]
+  birthday           Birthday?
 }
 
 model AfkStatus {
@@ -114,7 +115,13 @@ model GuildConfig {
   showcaseBumpCount                  Int       @default(0)
   showcaseDescription                String?
 
-  showcaseBumps ShowcaseBump[]
+  birthdayEnabled   Boolean @default(false)
+  birthdayChannelId String?
+  birthdayRoleId    String?
+  birthdayMessage   String?
+
+  showcaseBumps         ShowcaseBump[]
+  birthdayAnnouncements BirthdayAnnouncement[]
 }
 
 model VerificationToken {
@@ -153,6 +160,32 @@ model ShowcaseBump {
   guild    GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
 
   @@id([guildId, bumpedAt])
+}
+
+model Birthday {
+  userId    String   @id
+  month     Int
+  day       Int
+  timezone  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([month, day])
+}
+
+model BirthdayAnnouncement {
+  id        String   @id @default(uuid())
+  guildId   String
+  userId    String
+  date      String
+  createdAt DateTime @default(now())
+
+  guild GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@unique([guildId, userId, date])
+  @@index([date])
 }
 
 enum GuildMembershipEventKind {

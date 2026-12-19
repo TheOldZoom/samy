@@ -152,6 +152,12 @@ async function loadGuildData(guild: Guild) {
         joinBurstWindowMinutes:
           general?.verificationJoinBurstWindowMinutes ?? 5,
       },
+      birthday: {
+        enabled: general?.birthdayEnabled ?? false,
+        channelId: general?.birthdayChannelId ?? null,
+        roleId: general?.birthdayRoleId ?? null,
+        message: general?.birthdayMessage ?? null,
+      },
       lockdownChannels: lockdownChannels
         .map((x) => x.channelId)
         .filter((id) => {
