@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import {
+  DiscordAPIError,
   PermissionFlagsBits as P,
   PermissionsBitField,
   type Guild,
@@ -61,6 +62,7 @@ function fixture(guildId: string) {
   let kicks = 0;
   let unavailable = false;
   let writes = 0;
+  const warnings: { fields: object; message: string }[] = [];
   const remote = new Map<string, Record<string, unknown>>();
   const user = { id: botId };
   const guild = {
@@ -83,6 +85,10 @@ function fixture(guildId: string) {
     },
     client: {
       user,
+      logger: {
+        warn: (fields: object, message: string) =>
+          warnings.push({ fields, message }),
+      },
       rest: {
         get: async () => [...remote.values()],
         post: async (_route: string, { body }: { body: object }) => {
@@ -116,6 +122,7 @@ function fixture(guildId: string) {
     manager,
     client,
     remote,
+    warnings,
     member,
     kicks: () => kicks,
     unavailable: (value: boolean) => {
@@ -505,6 +512,78 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
       expect([...remote.values()].filter((rule) => rule.enabled)).toHaveLength(
         1,
       );
+    });
+
+    test("logs safe Discord details when deleting or listing rules fails", async () => {
+      const guildId = `${guildPrefix}136`;
+      const { guild, actor, warnings } = fixture(guildId);
+      const saved = await save(guild, actor, 0, {
+        ...samyRule,
+        engine: "discord",
+        detector: { kind: "mentionSpam", count: 5, raidProtection: false },
+        native: { block: true, blockMessage: "" },
+      });
+      const rule = saved.rules[0]!;
+      const discordId = rule.native?.discordId;
+      expect(discordId).toBeDefined();
+      const secret = "example-sensitive-token";
+      const deletionError = new DiscordAPIError(
+        {
+          code: 0,
+          message: `Cannot delete this rule.\nBearer ${secret} https://example.test/private`,
+        },
+        0,
+        400,
+        "DELETE",
+        "https://example.test/delete",
+        { body: { keyword_filter: ["private keyword"] }, files: [] },
+      );
+      spyOn(guild.client.rest, "delete").mockRejectedValueOnce(deletionError);
+      const removed = await automodService(guild, actor, "PATCH", {
+        operation: "remove",
+        id: rule.id,
+        ruleRevision: rule.revision,
+        revision: saved.revision,
+      });
+      expect(removed.status).toBe(200);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatchObject({
+        message: "Discord AutoMod request failed",
+        fields: {
+          guildId,
+          operation: "delete",
+          ruleId: rule.id,
+          discordId,
+          httpStatus: 400,
+          discordCode: 0,
+          discordMessage: "Cannot delete this rule. [credential] [url]",
+        },
+      });
+      expect(JSON.stringify(warnings)).not.toContain(secret);
+      expect(JSON.stringify(warnings)).not.toContain("private keyword");
+      expect(
+        (removed.data as Awaited<ReturnType<typeof configuration>>)
+          .syncIssues[0]?.error,
+      ).toBe("Discord rejected the update (code 0).");
+
+      const listingError = new DiscordAPIError(
+        { code: 50013, message: "Missing Permissions" },
+        50013,
+        403,
+        "GET",
+        "https://example.test/list",
+        { body: undefined, files: [] },
+      );
+      spyOn(guild.client.rest, "get").mockRejectedValueOnce(listingError);
+      await nativeLock(guild, () => reconcileNative(guild));
+      expect(warnings).toHaveLength(2);
+      expect(warnings[1]?.fields).toMatchObject({
+        guildId,
+        operation: "list",
+        httpStatus: 403,
+        discordCode: 50013,
+        discordMessage: "Missing Permissions",
+      });
     });
 
     afterAll(async () => {

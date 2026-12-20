@@ -2,12 +2,14 @@ import {
   AutoModerationActionType as A,
   AutoModerationRuleTriggerType as T,
   DiscordAPIError,
+  HTTPError,
   PermissionFlagsBits as P,
   Routes,
   type APIAutoModerationRule,
   type Guild,
   type RESTPostAPIAutoModerationRuleJSONBody,
 } from "discord.js";
+import type Client from "@/classes/Client";
 import prisma from "@/libs/Prisma";
 import { withModerationLock } from "@/utils/moderationLocks";
 import type { AutoModException, Prisma } from "@/libs/prisma/client";
@@ -187,10 +189,60 @@ export function importedRule(remote: APIAutoModerationRule): Rule {
   };
 }
 
+type NativeOperation = "list" | "create" | "update" | "disable" | "delete";
+
+function safeDiscordMessage(message: string) {
+  return message
+    .replace(/https?:\/\/\S+/gi, "[url]")
+    .replace(/\b(?:Bot|Bearer)\s+[\w.-]{16,}/gi, "[credential]")
+    .replace(/\b[\w-]{20,}\.[\w-]{5,}\.[\w-]{15,}\b/g, "[credential]")
+    .replace(/[\x00-\x1f\x7f]+/g, " ")
+    .trim()
+    .slice(0, 240);
+}
+
+async function nativeRequest<T>(
+  guild: Guild,
+  operation: NativeOperation,
+  request: () => Promise<T>,
+  rule?: { ruleId: string; discordId?: string },
+): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    const apiError = error instanceof DiscordAPIError ? error : undefined;
+    const message =
+      apiError && "message" in apiError.rawError
+        ? apiError.rawError.message
+        : undefined;
+    (guild.client as Client).logger?.warn(
+      {
+        guildId: guild.id,
+        operation,
+        ...rule,
+        httpStatus:
+          apiError?.status ??
+          (error instanceof HTTPError ? error.status : undefined),
+        discordCode: apiError?.code,
+        discordMessage:
+          typeof message === "string" ? safeDiscordMessage(message) : undefined,
+        errorName: error instanceof Error ? error.name : undefined,
+      },
+      "Discord AutoMod request failed",
+    );
+    throw error;
+  }
+}
+
 export const nativeList = (guild: Guild) =>
-  guild.client.rest.get(Routes.guildAutoModerationRules(guild.id)) as Promise<
-    APIAutoModerationRule[]
-  >;
+  nativeRequest(
+    guild,
+    "list",
+    () =>
+      guild.client.rest.get(
+        Routes.guildAutoModerationRules(guild.id),
+      ) as Promise<APIAutoModerationRule[]>,
+  );
 
 export const nativeLock = <T>(guild: Guild, work: () => Promise<T>) =>
   withModerationLock(guild.id, guild.id, "automod-config", work);
@@ -305,16 +357,32 @@ export async function reconcileNative(guild: Guild) {
         },
       });
     const remove = async (row: APIAutoModerationRule) => {
-      await guild.client.rest.delete(
-        Routes.guildAutoModerationRule(guild.id, row.id),
+      await nativeRequest(
+        guild,
+        "delete",
+        () =>
+          guild.client.rest.delete(
+            Routes.guildAutoModerationRule(guild.id, row.id),
+          ),
+        { ruleId: owner.ruleId, discordId: row.id },
       );
       available.delete(row.id);
       actual = undefined;
     };
-    const patch = async (row: APIAutoModerationRule, body: object) => {
-      actual = (await guild.client.rest.patch(
-        Routes.guildAutoModerationRule(guild.id, row.id),
-        { body },
+    const patch = async (
+      row: APIAutoModerationRule,
+      operation: "update" | "disable",
+      body: object,
+    ) => {
+      actual = (await nativeRequest(
+        guild,
+        operation,
+        () =>
+          guild.client.rest.patch(
+            Routes.guildAutoModerationRule(guild.id, row.id),
+            { body },
+          ),
+        { ruleId: owner.ruleId, discordId: row.id },
       )) as APIAutoModerationRule;
       available.set(row.id, actual);
     };
@@ -327,7 +395,7 @@ export async function reconcileNative(guild: Guild) {
         continue;
       }
       if (config?.enabled === false || !rule.enabled) {
-        if (actual?.enabled) await patch(actual, { enabled: false });
+        if (actual?.enabled) await patch(actual, "disable", { enabled: false });
         await persist({ state: "synced", error: null });
         continue;
       }
@@ -340,7 +408,7 @@ export async function reconcileNative(guild: Guild) {
           exceptionsFor(exemptions, owner.ruleId),
         );
       } catch (error) {
-        if (actual?.enabled) await patch(actual, { enabled: false });
+        if (actual?.enabled) await patch(actual, "disable", { enabled: false });
         throw error;
       }
       if (actual && actual.trigger_type !== desired.trigger_type)
@@ -353,18 +421,21 @@ export async function reconcileNative(guild: Guild) {
           throw new AutoModError(
             "Discord has no remaining slots for this detector",
           );
-        actual = (await guild.client.rest.post(
-          Routes.guildAutoModerationRules(guild.id),
-          {
-            body: { ...desired, name: marker, enabled: false },
-          },
+        actual = (await nativeRequest(
+          guild,
+          "create",
+          () =>
+            guild.client.rest.post(Routes.guildAutoModerationRules(guild.id), {
+              body: { ...desired, name: marker, enabled: false },
+            }),
+          { ruleId: owner.ruleId },
         )) as APIAutoModerationRule;
         available.set(actual.id, actual);
         await persist({ state: "pending", error: null });
       }
       const { trigger_type: _trigger, ...editable } = desired;
       if (!sameRule(actual, desired, true))
-        await patch(actual, { ...editable, enabled: true });
+        await patch(actual, "update", { ...editable, enabled: true });
       await persist({ state: "synced", error: null });
     } catch (error) {
       await persist(failure(error));
