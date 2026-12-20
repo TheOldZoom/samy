@@ -11,21 +11,21 @@
   - [x] Selects
   - [x] Modals
 - [x] Add cooldowns
-- [ ] Implement command category architecture
-  - [ ] Define and register command categories
-  - [ ] Associate commands with categories
-  - [ ] Support category-based command discovery and filtering
-- [ ] Implement modular feature architecture
-  - [ ] Create a centralized module registry
-  - [ ] Support module initialization and cleanup
-  - [ ] Allow modules to register commands, events, and services
-  - [ ] Support module-specific configuration
-  - [ ] Support module dependencies
-  - [ ] Support per-server module activation and deactivation
-  - [ ] Support per-server command activation and deactivation
-  - [ ] Enforce module and command availability during execution
-  - [ ] Persist module and command settings in the database
-  - [ ] Synchronize configuration changes between the bot and dashboard
+- [x] Implement command category architecture
+  - [x] Define and register command categories
+  - [x] Associate commands with categories
+  - [x] Support category-based command discovery and filtering
+- [x] Implement modular feature architecture
+  - [x] Create a centralized module registry
+  - [x] Support module initialization and cleanup
+  - [x] Allow modules to register commands, events, and services
+  - [x] Support module-specific configuration
+  - [x] Support module dependencies
+  - [x] Support per-server module activation and deactivation
+  - [x] Support per-server command activation and deactivation
+  - [x] Enforce module and command availability during execution
+  - [x] Persist module and command settings in the database
+  - [x] Synchronize configuration changes between the bot and dashboard
 
 ## Commands
 
@@ -143,20 +143,20 @@
 
 ### Existing Features
 
-- [ ] Migrate existing stateful features to the module architecture
-  - [ ] Moderation
-  - [ ] Verification
-  - [ ] Invite tracking
-  - [ ] AFK
-  - [ ] Family relationships
-  - [ ] Server bumping
-  - [ ] Mention links
+- [x] Migrate existing stateful features to the module architecture
+  - [x] Moderation
+  - [x] Verification
+  - [x] Invite tracking
+  - [x] AFK
+  - [x] Family relationships
+  - [x] Server bumping
+  - [x] Mention links
 
 ### Welcome DMs
 
-- [ ] Implement welcome DMs
-  - [ ] Enable or disable welcome DMs
-  - [ ] Configure welcome messages from the dashboard
+- [x] Implement welcome DMs
+  - [x] Enable or disable welcome DMs
+  - [x] Configure welcome messages from the dashboard
 
 ### Automod
 
@@ -207,16 +207,16 @@
 
 ### Boost Thanks
 
-- [ ] Implement a server boost thanks system
-  - [ ] Configure boost thanks messages
-  - [ ] Configure the announcement channel
-  - [ ] Manage settings from the dashboard
+- [x] Implement a server boost thanks system
+  - [x] Configure boost thanks messages
+  - [x] Configure the announcement channel
+  - [x] Manage settings from the dashboard
 
 ### Sticky Messages
 
-- [ ] Implement sticky messages
-  - [ ] Support channel-specific sticky messages
-  - [ ] Configure sticky messages from the dashboard
+- [x] Implement sticky messages
+  - [x] Support channel-specific sticky messages
+  - [x] Configure sticky messages from the dashboard
 
 ### Social Alerts
 
@@ -233,11 +233,10 @@
 
 ### Mention Links
 
-- [ ] Improve the existing mention-links system
-  - [ ] Add master and per-platform switches for supported link previews
-  - [ ] Add user, role, and channel exclusion lists
-  - [ ] Show a preview of how supported links will appear
-  - [ ] Manage settings from the dashboard
+- [x] Improve the existing mention-links system
+  - [x] Add master and per-platform switches for supported link previews
+  - [x] Add user, role, and channel exclusion lists
+  - [x] Manage settings from the dashboard
 
 ### Anti-Raid
 
@@ -295,12 +294,12 @@
 
 ### Birthdays
 
-- [ ] Implement a birthday system
-  - [ ] Allow users to set or remove their birthdays
-  - [ ] Configure birthday announcements and channels
-  - [ ] Support birthday roles
-  - [ ] Support user timezones
-  - [ ] Manage settings from the dashboard
+- [x] Implement a birthday system
+  - [x] Allow users to set or remove their birthdays
+  - [x] Configure birthday announcements and channels
+  - [x] Support birthday roles
+  - [x] Support user timezones
+  - [x] Manage settings from the dashboard
 
 ### Confessions
 
@@ -315,37 +314,37 @@
 
 ### Module Management
 
-- [ ] Add a centralized module management page
-  - [ ] Display all available modules
-  - [ ] Enable or disable individual modules per server
-  - [ ] Display module names, descriptions, icons, and activation status
-  - [ ] Provide access to module-specific settings
-  - [ ] Display module dependencies and requirements
-  - [ ] Disable associated commands and functionality when a module is disabled
-  - [ ] Preserve module configuration when disabled
-  - [ ] Apply configuration changes without restarting the bot
+- [x] Add a centralized module management page
+  - [x] Display all available modules
+  - [x] Enable or disable individual modules per server
+  - [x] Display module names, descriptions, icons, and activation status
+  - [x] Provide access to module-specific settings
+  - [x] Display module dependencies and requirements
+  - [x] Disable associated commands and functionality when a module is disabled
+  - [x] Preserve module configuration when disabled
+  - [x] Apply configuration changes without restarting the bot
 
 ### Command Management
 
 - [ ] Add a centralized command management page
   - [ ] Register Automod in the module registry with Anti-Raid and Moderation as related modules
-  - [ ] Display all available commands grouped by category
-  - [ ] Enable or disable individual commands per server
-  - [ ] Enable or disable entire command categories
-  - [ ] Display command names, descriptions, and associated modules
-  - [ ] Support searching and filtering commands
-  - [ ] Support bulk command activation and deactivation
-  - [ ] Configure command-specific role and channel restrictions
-  - [ ] Configure command-specific cooldowns
-  - [ ] Indicate when a command is unavailable because its parent module is disabled
-  - [ ] Preserve individual command settings when a module or category is disabled
-  - [ ] Protect essential configuration commands from being disabled
+  - [x] Display all available commands grouped by category
+  - [x] Enable or disable individual commands per server
+  - [x] Enable or disable entire command categories
+  - [x] Display command names, descriptions, and associated modules
+  - [x] Support searching and filtering commands
+  - [x] Support bulk command activation and deactivation
+  - [x] Configure command-specific role and channel restrictions
+  - [x] Configure command-specific cooldowns
+  - [x] Indicate when a command is unavailable because its parent module is disabled
+  - [x] Preserve individual command settings when a module or category is disabled
+  - [x] Protect essential configuration commands from being disabled
 
 ### Configuration Management
 
 - [ ] Synchronize dashboard settings with the bot in real time
-- [ ] Validate configuration changes on the backend
-- [ ] Enforce server management permissions
-- [ ] Record configuration changes in an audit log
+- [x] Validate configuration changes on the backend
+- [x] Enforce server management permissions
+- [x] Record configuration changes in an audit log
 - [ ] Support resetting individual module settings to their defaults
-- [ ] Provide confirmation prompts for destructive actions
+- [x] Provide confirmation prompts for destructive actions
