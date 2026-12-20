@@ -356,19 +356,6 @@ export async function reconcileNative(guild: Guild) {
           snapshot: actual as unknown as Prisma.InputJsonObject | undefined,
         },
       });
-    const remove = async (row: APIAutoModerationRule) => {
-      await nativeRequest(
-        guild,
-        "delete",
-        () =>
-          guild.client.rest.delete(
-            Routes.guildAutoModerationRule(guild.id, row.id),
-          ),
-        { ruleId: owner.ruleId, discordId: row.id },
-      );
-      available.delete(row.id);
-      actual = undefined;
-    };
     const patch = async (
       row: APIAutoModerationRule,
       operation: "update" | "disable",
@@ -386,9 +373,52 @@ export async function reconcileNative(guild: Guild) {
       )) as APIAutoModerationRule;
       available.set(row.id, actual);
     };
+    const remove = async (row: APIAutoModerationRule, release = false) => {
+      try {
+        await nativeRequest(
+          guild,
+          "delete",
+          () =>
+            guild.client.rest.delete(
+              Routes.guildAutoModerationRule(guild.id, row.id),
+            ),
+          { ruleId: owner.ruleId, discordId: row.id },
+        );
+      } catch (error) {
+        if (
+          !(error instanceof DiscordAPIError || error instanceof HTTPError) ||
+          error.status !== 404
+        )
+          throw error;
+        const stillListed = (await nativeList(guild)).find(
+          ({ id }) => id === row.id,
+        );
+        if (stillListed) {
+          actual = stillListed;
+          available.set(row.id, stillListed);
+          if (!release)
+            throw new AutoModError(
+              "Discord still lists the previous rule. Remove it in Discord, then sync again.",
+            );
+          if (stillListed.enabled) {
+            const message =
+              "Discord still has this rule enabled. Turn it off in Discord, then sync again.";
+            try {
+              await patch(stillListed, "disable", { enabled: false });
+            } catch (disableError) {
+              throw new AutoModError(message, failure(disableError).state);
+            }
+            if (actual?.enabled !== false) throw new AutoModError(message);
+          }
+          return;
+        }
+      }
+      available.delete(row.id);
+      actual = undefined;
+    };
     try {
       if (owner.rule.deleted || rule.engine !== "discord") {
-        if (actual) await remove(actual);
+        if (actual) await remove(actual, true);
         await prisma.autoModNativeRule.delete({
           where: { ruleId: owner.ruleId },
         });

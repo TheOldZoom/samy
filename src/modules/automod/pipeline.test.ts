@@ -586,6 +586,76 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
       });
     });
 
+    for (const [index, outcome] of [
+      "disabled",
+      "already gone",
+      "blocked",
+    ].entries()) {
+      test(`reconciles a Discord 404 when the removed rule is ${outcome}`, async () => {
+        const guildId = `${guildPrefix}14${index}`;
+        const { guild, actor, remote } = fixture(guildId);
+        const saved = await save(guild, actor, 0, {
+          ...samyRule,
+          engine: "discord",
+          detector: { kind: "mentionSpam", count: 5, raidProtection: false },
+          native: { block: true, blockMessage: "" },
+        });
+        const rule = saved.rules[0]!;
+        const discordId = rule.native!.discordId!;
+        spyOn(guild.client.rest, "delete").mockImplementationOnce(async () => {
+          if (outcome === "already gone") remote.delete(discordId);
+          throw new DiscordAPIError(
+            { code: 0, message: "404: Not Found" },
+            0,
+            404,
+            "DELETE",
+            "https://example.test/delete",
+            { body: undefined, files: [] },
+          );
+        });
+        const patch = spyOn(guild.client.rest, "patch");
+        if (outcome === "blocked")
+          patch.mockRejectedValueOnce(
+            new DiscordAPIError(
+              { code: 50013, message: "Missing Permissions" },
+              50013,
+              403,
+              "PATCH",
+              "https://example.test/update",
+              { body: undefined, files: [] },
+            ),
+          );
+
+        const result = await automodService(guild, actor, "PATCH", {
+          operation: "remove",
+          id: rule.id,
+          ruleRevision: rule.revision,
+          revision: saved.revision,
+        });
+        expect(result.status).toBe(200);
+        const after = result.data as Awaited<ReturnType<typeof configuration>>;
+        expect(after.rules).toHaveLength(0);
+        expect(patch).toHaveBeenCalledTimes(outcome === "already gone" ? 0 : 1);
+        if (outcome === "blocked") {
+          expect(after.external).toHaveLength(0);
+          expect(after.syncIssues[0]).toMatchObject({
+            state: "permission-blocked",
+            error:
+              "Discord still has this rule enabled. Turn it off in Discord, then sync again.",
+          });
+          expect(remote.get(discordId)?.enabled).toBe(true);
+        } else {
+          expect(after.syncIssues).toHaveLength(0);
+          expect(after.external[0]?.enabled).toBe(
+            outcome === "disabled" ? false : undefined,
+          );
+          expect(after.slots.mentionSpam?.remaining).toBe(
+            outcome === "disabled" ? 0 : 1,
+          );
+        }
+      });
+    }
+
     afterAll(async () => {
       await prisma.$disconnect();
     });
