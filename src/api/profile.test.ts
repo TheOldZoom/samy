@@ -12,6 +12,7 @@ import type { CommandExecute } from "@/classes/Command";
 import guildDelete from "@/events/guildDeleteCleanup";
 import userProfileUpdate from "@/events/userProfileUpdate";
 import birthdayCommand from "@/interaction/commands/utility/birthday";
+import timezoneCommand from "@/interaction/commands/utility/timezone";
 import { analytics, recordGuildEvent } from "@/libs/Analytics";
 import prisma from "@/libs/Prisma";
 import { loadFamilyGraph } from "@/utils/family";
@@ -154,9 +155,7 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
           displayName: "Return visit",
           activity: {
             messages: 0,
-            invites: 0,
             inviteJoins: 0,
-            serverJoins: 0,
             voiceSeconds: 0,
             commands: 0,
           },
@@ -268,18 +267,15 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
       });
 
       await recordWebsiteSignIn(identity(owner, "Profile Owner"));
-      expect(await (await profile(owner)).json()).toMatchObject({
-        data: {
-          activity: {
-            messages: 6,
-            invites: 1,
-            inviteJoins: 1,
-            serverJoins: 3,
-            voiceSeconds: 3600,
-            commands: 1,
-          },
+      expect(await (await profile(owner)).json()).toHaveProperty(
+        "data.activity",
+        {
+          messages: 6,
+          inviteJoins: 1,
+          voiceSeconds: 3600,
+          commands: 1,
         },
-      });
+      );
     });
 
     test("filters activity and birthday preferences while keeping family summaries public", async () => {
@@ -315,9 +311,7 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
         data: {
           profile: {
             shareMessages: true,
-            shareInvites: true,
             shareInviteJoins: true,
-            shareServerJoins: true,
             shareVoice: true,
             shareCommands: true,
             shareBirthday: false,
@@ -325,12 +319,12 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
         },
       });
       expect(preferences).not.toHaveProperty("data.profile.shareFamily");
+      expect(preferences).not.toHaveProperty("data.profile.shareInvites");
+      expect(preferences).not.toHaveProperty("data.profile.shareServerJoins");
 
       const activityFields = {
         shareMessages: "messages",
-        shareInvites: "invites",
         shareInviteJoins: "inviteJoins",
-        shareServerJoins: "serverJoins",
         shareVoice: "voiceSeconds",
         shareCommands: "commands",
       } as const;
@@ -435,6 +429,74 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
           limitReached: false,
         },
       });
+    });
+
+    test("shares the saved account timezone only when enabled", async () => {
+      await recordWebsiteSignIn(identity(owner, "Profile Owner"));
+      const ownerProfile = async () => (await profile(owner, owner)).json();
+      const visitorProfile = async () => (await profile(owner, viewer)).json();
+
+      expect(await (await settings(owner)).json()).toMatchObject({
+        data: { timezone: null, profile: { shareTimezone: false } },
+      });
+      expect(await ownerProfile()).not.toHaveProperty("data.timezone");
+      expect(await visitorProfile()).not.toHaveProperty("data.timezone");
+
+      const interaction = {
+        user: { id: owner, username: "profile-owner", avatar: null },
+        defer: async () => {},
+        reply: async () => {},
+        getOptionValue: () => "America/New_York",
+      } as unknown as Parameters<CommandExecute>[1];
+      await timezoneCommand.subcommands
+        .get("set")!
+        .execute(client, interaction);
+      expect(await ownerProfile()).toHaveProperty(
+        "data.timezone",
+        "America/New_York",
+      );
+      expect(await visitorProfile()).not.toHaveProperty("data.timezone");
+      expect(await (await profile(owner)).json()).not.toHaveProperty(
+        "data.timezone",
+      );
+
+      expect(
+        (await settings(owner, { profile: { shareTimezone: "true" } })).status,
+      ).toBe(400);
+      expect(
+        await (
+          await settings(owner, { profile: { shareTimezone: true } })
+        ).json(),
+      ).toHaveProperty("data.profile.shareTimezone", true);
+      expect(await (await profile(owner)).json()).toHaveProperty(
+        "data.timezone",
+        "America/New_York",
+      );
+
+      expect((await settings(owner, { timezone: "Asia/Tokyo" })).status).toBe(
+        200,
+      );
+      expect(await visitorProfile()).toHaveProperty(
+        "data.timezone",
+        "Asia/Tokyo",
+      );
+      expect((await settings(owner, { timezone: null })).status).toBe(200);
+      expect(await ownerProfile()).not.toHaveProperty("data.timezone");
+      expect(await visitorProfile()).not.toHaveProperty("data.timezone");
+
+      expect(
+        (
+          await settings(owner, {
+            timezone: "Europe/Paris",
+            profile: { shareTimezone: false },
+          })
+        ).status,
+      ).toBe(200);
+      expect(await ownerProfile()).toHaveProperty(
+        "data.timezone",
+        "Europe/Paris",
+      );
+      expect(await visitorProfile()).not.toHaveProperty("data.timezone");
     });
 
     test("includes extended relatives and links profiles as soon as they sign in", async () => {

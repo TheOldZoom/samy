@@ -16,12 +16,11 @@ import {
 const profilePreferences = z
   .strictObject({
     shareMessages: z.boolean(),
-    shareInvites: z.boolean(),
     shareInviteJoins: z.boolean(),
-    shareServerJoins: z.boolean(),
     shareVoice: z.boolean(),
     shareCommands: z.boolean(),
     shareBirthday: z.boolean(),
+    shareTimezone: z.boolean(),
   })
   .partial();
 

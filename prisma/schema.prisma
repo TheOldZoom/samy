@@ -37,6 +37,7 @@ model WebsiteProfile {
   shareVoice       Boolean  @default(true)
   shareCommands    Boolean  @default(true)
   shareBirthday    Boolean  @default(false)
+  shareTimezone    Boolean  @default(false)
   shareFamily      Boolean  @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

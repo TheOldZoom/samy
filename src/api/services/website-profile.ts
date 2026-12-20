@@ -13,12 +13,11 @@ import { loadDiscordIdentity, type DiscordIdentity } from "./discord-website";
 
 export const profilePreferencesSelect = {
   shareMessages: true,
-  shareInvites: true,
   shareInviteJoins: true,
-  shareServerJoins: true,
   shareVoice: true,
   shareCommands: true,
   shareBirthday: true,
+  shareTimezone: true,
 } as const;
 
 const identitySelect = {
@@ -86,9 +85,7 @@ export async function websiteProfileSession(userId: string, body: Body) {
 
 const activityFields = {
   messages: "shareMessages",
-  invites: "shareInvites",
   inviteJoins: "shareInviteJoins",
-  serverJoins: "shareServerJoins",
   voiceSeconds: "shareVoice",
   commands: "shareCommands",
 } as const;
@@ -101,16 +98,14 @@ async function profileActivity(userId: string) {
       COALESCE(SUM(CASE WHEN metadata->>'count' ~ '^[0-9]{1,12}$'
         THEN (metadata->>'count')::float8 ELSE 1 END)
         FILTER (WHERE type = 'message_create'), 0) AS messages,
-      COUNT(*) FILTER (WHERE type = 'invite_create')::float8 AS invites,
       COUNT(*) FILTER (WHERE type = 'invite_use')::float8 AS "inviteJoins",
-      COUNT(*) FILTER (WHERE type = 'member_join')::float8 AS "serverJoins",
       COALESCE(SUM(CASE WHEN metadata->>'durationSeconds' ~ '^[0-9]{1,12}([.][0-9]+)?$'
         THEN (metadata->>'durationSeconds')::float8 ELSE 0 END)
         FILTER (WHERE type = 'voice_leave'), 0) AS "voiceSeconds",
       COUNT(*) FILTER (WHERE type = 'command_used')::float8 AS commands
     FROM "GuildEvent"
-    WHERE ("actorId" = ${userId} AND type IN ('message_create', 'invite_create', 'invite_use', 'voice_leave', 'command_used'))
-       OR ("targetId" = ${userId} AND type = 'member_join')
+    WHERE "actorId" = ${userId}
+      AND type IN ('message_create', 'invite_use', 'voice_leave', 'command_used')
   `;
   if (!activity) throw new Error("Profile activity query returned no totals");
   return activity;
@@ -184,7 +179,7 @@ export async function getWebsiteProfile(userId: string, viewerId: string) {
   const fields = (
     Object.keys(activityFields) as Array<keyof ProfileActivity>
   ).filter((field) => owner || profile[activityFields[field]]);
-  const [activity, birthday, family] = await Promise.all([
+  const [activity, birthday, account, family] = await Promise.all([
     fields.length > 0
       ? profileActivity(userId).then((totals) =>
           Object.fromEntries(fields.map((field) => [field, totals[field]])),
@@ -194,6 +189,16 @@ export async function getWebsiteProfile(userId: string, viewerId: string) {
       ? prisma.birthday.findUnique({
           where: { userId },
           select: birthdayDateSelect,
+        })
+      : undefined,
+    owner || profile.shareTimezone
+      ? prisma.user.findUnique({
+          // Recheck visitor access in the same query that reads the timezone.
+          where: {
+            id: userId,
+            websiteProfile: owner ? undefined : { shareTimezone: true },
+          },
+          select: { timezone: true },
         })
       : undefined,
     profileFamily(userId),
@@ -208,6 +213,7 @@ export async function getWebsiteProfile(userId: string, viewerId: string) {
     accentColor: profile.accentColor,
     activity,
     birthday,
+    timezone: account?.timezone ?? undefined,
     family,
   });
 }
