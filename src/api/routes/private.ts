@@ -19,6 +19,7 @@ import {
 } from "../services/discord-website";
 import { userSettings } from "../services/user-settings";
 import {
+  getWebsiteFamily,
   getWebsiteProfile,
   recordWebsiteSignIn,
   websiteProfileSession,
@@ -153,6 +154,9 @@ export function createPrivateRoutes(client: Client) {
         c.req.header("x-samy-user-id") ?? "",
       ),
     ),
+  );
+  app.get("/users/profile/:userId/family", async (c) =>
+    privateJson(await getWebsiteFamily(c.req.param("userId"))),
   );
   app.all("/users/settings", async (c) =>
     privateJson(

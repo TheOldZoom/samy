@@ -13,6 +13,17 @@ export type CachedUser = {
   avatar: string | null;
 };
 
+export function saveDiscordUser(
+  { id, username, avatar }: CachedUser,
+  db: Pick<typeof prisma, "user"> = prisma,
+) {
+  return db.user.upsert({
+    where: { id },
+    create: { id, username, avatar },
+    update: { username, avatar },
+  });
+}
+
 function rememberRefresh(userId: string) {
   refreshedAt.delete(userId);
   refreshedAt.set(userId, Date.now());
@@ -26,19 +37,7 @@ function writeDiscordUser(user: DiscordUser) {
   const pending = pendingWrites.get(user.id);
   if (pending) return pending;
 
-  const write = prisma.user
-    .upsert({
-      where: { id: user.id },
-      create: {
-        id: user.id,
-        username: user.username,
-        avatar: user.avatar,
-      },
-      update: {
-        username: user.username,
-        avatar: user.avatar,
-      },
-    })
+  const write = saveDiscordUser(user)
     .then(() => {
       rememberRefresh(user.id);
     })

@@ -22,7 +22,6 @@ const profilePreferences = z
     shareVoice: z.boolean(),
     shareCommands: z.boolean(),
     shareBirthday: z.boolean(),
-    shareFamily: z.boolean(),
   })
   .partial();
 

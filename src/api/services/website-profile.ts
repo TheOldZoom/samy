@@ -1,5 +1,7 @@
 import prisma from "@/libs/Prisma";
+import { familyGenerations, loadFamilyGraph } from "@/utils/family";
 import { birthdayDateSelect } from "@/libs/Birthdays";
+import { saveDiscordUser } from "@/utils/userCache";
 import {
   fail,
   okay,
@@ -17,7 +19,6 @@ export const profilePreferencesSelect = {
   shareVoice: true,
   shareCommands: true,
   shareBirthday: true,
-  shareFamily: true,
 } as const;
 
 const identitySelect = {
@@ -28,7 +29,7 @@ const identitySelect = {
   accentColor: true,
 } as const;
 
-export function ensureDiscordUser({
+function ensureDiscordUser({
   id,
   username,
   avatar,
@@ -43,11 +44,13 @@ export async function recordWebsiteSignIn({
   id,
   ...identity
 }: DiscordIdentity) {
-  await ensureDiscordUser({ id, ...identity });
-  await prisma.websiteProfile.upsert({
-    where: { userId: id },
-    create: { userId: id, ...identity },
-    update: identity,
+  await prisma.$transaction(async (db) => {
+    await saveDiscordUser({ id, ...identity }, db);
+    await db.websiteProfile.upsert({
+      where: { userId: id },
+      create: { userId: id, ...identity },
+      update: identity,
+    });
   });
 }
 
@@ -68,21 +71,14 @@ export async function websiteProfileSession(userId: string, body: Body) {
     accessToken && accessToken.length <= 8192
       ? await loadDiscordIdentity(accessToken).catch(() => null)
       : null;
-  const { id, ...identity } =
-    discord && "user" in discord && discord.user.id === userId
-      ? discord.user
-      : {
-          id: userId,
-          username,
-          avatar,
-          displayName: username,
-          banner: null,
-          accentColor: null,
-        };
+  if (discord && "user" in discord && discord.user.id === userId) {
+    await recordWebsiteSignIn(discord.user);
+    return okay({ userId });
+  }
 
-  await ensureDiscordUser({ id, ...identity });
+  await ensureDiscordUser({ id: userId, username, avatar });
   await prisma.websiteProfile.createMany({
-    data: { userId, ...identity },
+    data: { userId, username, avatar, displayName: username },
     skipDuplicates: true,
   });
   return okay({ userId });
@@ -123,11 +119,11 @@ async function profileActivity(userId: string) {
 const relativeSelect = {
   username: true,
   websiteProfile: {
-    select: { displayName: true, shareFamily: true },
+    select: { displayName: true },
   },
 } as const;
 
-async function profileFamily(userId: string, owner: boolean) {
+async function profileFamily(userId: string) {
   const { marriageMembership, parentAdoptions, childAdoptions } =
     await prisma.user.findUniqueOrThrow({
       where: { id: userId },
@@ -154,16 +150,14 @@ async function profileFamily(userId: string, owner: boolean) {
       username: string;
       websiteProfile: {
         displayName: string;
-        shareFamily: boolean;
       } | null;
     }>,
   ) => ({
     count: relatives.length,
     names: relatives
-      .flatMap(({ username, websiteProfile }) =>
-        owner || websiteProfile?.shareFamily
-          ? [websiteProfile?.displayName ?? username]
-          : [],
+      .map(
+        ({ username, websiteProfile }) =>
+          websiteProfile?.displayName ?? username,
       )
       .sort((a, b) => a.localeCompare(b)),
   });
@@ -202,7 +196,7 @@ export async function getWebsiteProfile(userId: string, viewerId: string) {
           select: birthdayDateSelect,
         })
       : undefined,
-    owner || profile.shareFamily ? profileFamily(userId, owner) : undefined,
+    profileFamily(userId),
   ]);
 
   return okay({
@@ -216,4 +210,57 @@ export async function getWebsiteProfile(userId: string, viewerId: string) {
     birthday,
     family,
   });
+}
+
+const WEBSITE_FAMILY_LIMIT = 100;
+
+export async function getWebsiteFamily(userId: string) {
+  const unavailable = fail(404, "Family page unavailable");
+  if (!snowflake(userId)) return unavailable;
+
+  return prisma.$transaction(
+    async (db) => {
+      const profile = await db.websiteProfile.findUnique({
+        where: { userId },
+        select: { userId: true },
+      });
+      if (!profile) return unavailable;
+
+      const graph = await loadFamilyGraph(userId, WEBSITE_FAMILY_LIMIT, {
+        db,
+        deterministic: true,
+      });
+      const generations = familyGenerations(userId, graph.users, graph.edges);
+      const profiles = await db.websiteProfile.findMany({
+        where: { userId: { in: graph.ids } },
+        select: {
+          userId: true,
+          displayName: true,
+        },
+      });
+      const appearance = new Map(
+        profiles.map((member) => [member.userId, member]),
+      );
+      const users = new Map(graph.users.map((member) => [member.id, member]));
+
+      return okay({
+        rootId: userId,
+        members: graph.ids.map((id) => {
+          const member = users.get(id)!;
+          const website = appearance.get(id);
+          return {
+            id,
+            username: member.username,
+            displayName: website?.displayName ?? member.username,
+            avatar: member.avatar,
+            generation: generations.get(id)!,
+            hasProfile: website !== undefined,
+          };
+        }),
+        edges: graph.edges,
+        limitReached: graph.ids.length === WEBSITE_FAMILY_LIMIT,
+      });
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
 }

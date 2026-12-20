@@ -6,13 +6,15 @@ import {
   expect,
   test,
 } from "bun:test";
-import type { Guild } from "discord.js";
+import type { Guild, User } from "discord.js";
 import type Client from "@/classes/Client";
 import type { CommandExecute } from "@/classes/Command";
 import guildDelete from "@/events/guildDeleteCleanup";
+import userProfileUpdate from "@/events/userProfileUpdate";
 import birthdayCommand from "@/interaction/commands/utility/birthday";
 import { analytics, recordGuildEvent } from "@/libs/Analytics";
 import prisma from "@/libs/Prisma";
+import { loadFamilyGraph } from "@/utils/family";
 import { createWebsiteApi } from "./server";
 import { guildAnalyticsSummary } from "./services/guild-logs-analytics";
 import { recordWebsiteSignIn } from "./services/website-profile";
@@ -21,19 +23,23 @@ const databaseUrl = process.env.SAMY_PROFILE_TEST_DATABASE_URL;
 const secret = "profile-test-private-api-secret";
 const owner = "100000000000001101";
 const relative = "100000000000001102";
-const unsharedRelative = "100000000000001103";
+const spouse = "100000000000001103";
 const newUser = "100000000000001104";
 const neverSignedIn = "100000000000001105";
 const viewer = "100000000000001106";
 const guildId = "100000000000001108";
 const removedGuildId = "100000000000001109";
+const largeFamily = Array.from({ length: 101 }, (_, i) =>
+  String(100000000000002000n + BigInt(i)),
+);
 const userIds = [
   owner,
   relative,
-  unsharedRelative,
+  spouse,
   newUser,
   neverSignedIn,
   viewer,
+  ...largeFamily,
 ];
 const guildIds = [guildId, removedGuildId];
 const logger = { error() {}, warn() {}, debug() {} };
@@ -60,6 +66,8 @@ const session = (userId: string, username: string) =>
   request("profile/session", userId, "POST", { username, avatar: null });
 const profile = (userId: string, viewerId?: string) =>
   request(`profile/${userId}`, viewerId);
+const family = (userId: string, viewerId?: string) =>
+  request(`profile/${userId}/family`, viewerId);
 const settings = (userId: string, body?: object) =>
   request("settings", userId, body ? "PUT" : "GET", body);
 
@@ -83,6 +91,9 @@ async function clean() {
     where: { guildId: { in: guildIds } },
   });
   await prisma.guildConfig.deleteMany({ where: { guildId: { in: guildIds } } });
+  await prisma.marriage.deleteMany({
+    where: { members: { some: { userId: { in: userIds } } } },
+  });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
 }
 
@@ -152,17 +163,13 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
         },
       });
 
-      expect(
-        await (await session(unsharedRelative, "existing-session")).json(),
-      ).toEqual({
-        data: { userId: unsharedRelative },
+      expect(await (await session(spouse, "existing-session")).json()).toEqual({
+        data: { userId: spouse },
       });
-      expect(
-        await (await session(unsharedRelative, "existing-session")).json(),
-      ).toEqual({
-        data: { userId: unsharedRelative },
+      expect(await (await session(spouse, "existing-session")).json()).toEqual({
+        data: { userId: spouse },
       });
-      expect(await (await profile(unsharedRelative)).json()).toMatchObject({
+      expect(await (await profile(spouse)).json()).toMatchObject({
         data: { username: "existing-session", banner: null },
       });
     });
@@ -275,15 +282,16 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
       });
     });
 
-    test("filters each public field and hides non-sharing relatives' identities", async () => {
+    test("filters activity and birthday preferences while keeping family summaries public", async () => {
       await recordWebsiteSignIn(identity(owner, "Profile Owner"));
-      await session(unsharedRelative, "existing-session");
+      await prisma.user.create({
+        data: { id: neverSignedIn, username: "discord-relative" },
+      });
       await recordWebsiteSignIn(identity(relative, "Shared Relative"));
-      await settings(relative, { profile: { shareFamily: true } });
       await prisma.adoption.createMany({
         data: [
           { parentId: owner, childId: relative },
-          { parentId: owner, childId: unsharedRelative },
+          { parentId: owner, childId: neverSignedIn },
         ],
       });
       expect(
@@ -292,7 +300,16 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
 
       const initial = await (await profile(owner)).json();
       expect(initial).not.toHaveProperty("data.birthday");
-      expect(initial).not.toHaveProperty("data.family");
+      expect(initial).toMatchObject({
+        data: {
+          family: {
+            children: {
+              count: 2,
+              names: ["discord-relative", "Shared Relative"],
+            },
+          },
+        },
+      });
       const preferences = await (await settings(owner)).json();
       expect(preferences).toMatchObject({
         data: {
@@ -304,10 +321,10 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
             shareVoice: true,
             shareCommands: true,
             shareBirthday: false,
-            shareFamily: false,
           },
         },
       });
+      expect(preferences).not.toHaveProperty("data.profile.shareFamily");
 
       const activityFields = {
         shareMessages: "messages",
@@ -329,7 +346,7 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
       }
 
       await settings(owner, {
-        profile: { shareFamily: true, shareBirthday: true },
+        profile: { shareBirthday: true },
       });
       const shared = await (await profile(owner)).json();
       expect(shared).toEqual({
@@ -344,7 +361,10 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
           family: {
             spouses: { count: 0, names: [] },
             parents: { count: 0, names: [] },
-            children: { count: 2, names: ["Shared Relative"] },
+            children: {
+              count: 2,
+              names: ["discord-relative", "Shared Relative"],
+            },
           },
         },
       });
@@ -353,16 +373,15 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
           family: {
             children: {
               count: 2,
-              names: ["existing-session", "Shared Relative"],
+              names: ["discord-relative", "Shared Relative"],
             },
           },
         },
       });
 
-      await settings(relative, { profile: { shareFamily: false } });
-      expect(await (await profile(owner)).json()).toMatchObject({
-        data: { family: { children: { count: 2, names: [] } } },
-      });
+      expect(
+        (await settings(relative, { profile: { shareFamily: false } })).status,
+      ).toBe(400);
       expect(
         (await settings(owner, { profile: { isPublic: false } })).status,
       ).toBe(400);
@@ -371,12 +390,181 @@ describe.skipIf(!databaseUrl || process.env.DATABASE_URL !== databaseUrl)(
       expect(await stillPublic.json()).toMatchObject({
         data: {
           birthday: { month: 2, day: 29 },
-          family: { children: { count: 2, names: [] } },
+          family: {
+            children: {
+              count: 2,
+              names: ["discord-relative", "Shared Relative"],
+            },
+          },
         },
       });
       expect(await (await profile(owner)).json()).not.toHaveProperty(
         "data.activity",
       );
+    });
+
+    test("returns the same unavailable response for unknown and bot-only profiles", async () => {
+      await prisma.user.create({
+        data: { id: neverSignedIn, username: "discord-relative" },
+      });
+      const missing = await family(viewer);
+      const botOnly = await family(neverSignedIn);
+      expect(missing.status).toBe(404);
+      expect(botOnly.status).toBe(404);
+      expect(botOnly.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await botOnly.json()).toEqual(await missing.json());
+
+      await recordWebsiteSignIn(identity(newUser, "First visit"));
+      const empty = await family(newUser);
+      expect(empty.status).toBe(200);
+      expect(empty.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await empty.json()).toEqual({
+        data: {
+          rootId: newUser,
+          members: [
+            {
+              id: newUser,
+              username: "first-visit",
+              displayName: "First visit",
+              avatar: "abc",
+              generation: 0,
+              hasProfile: true,
+            },
+          ],
+          edges: [],
+          limitReached: false,
+        },
+      });
+    });
+
+    test("includes extended relatives and links profiles as soon as they sign in", async () => {
+      await recordWebsiteSignIn(identity(owner, "Profile Owner"));
+      await recordWebsiteSignIn(identity(spouse, "Profile Spouse"));
+      await recordWebsiteSignIn(identity(relative, "Grandchild"));
+      await prisma.websiteProfile.update({
+        where: { userId: spouse },
+        data: { shareFamily: false },
+      });
+      await prisma.user.create({
+        data: {
+          id: neverSignedIn,
+          username: "discord-relative",
+          avatar: "aaab",
+        },
+      });
+      await prisma.marriage.create({
+        data: { members: { create: [{ userId: owner }, { userId: spouse }] } },
+      });
+      await prisma.adoption.createMany({
+        data: [
+          { parentId: spouse, childId: neverSignedIn },
+          { parentId: neverSignedIn, childId: relative },
+        ],
+      });
+
+      const signedOut = await family(owner);
+      expect(signedOut.status).toBe(200);
+      expect(signedOut.headers.get("Cache-Control")).toBe("private, no-store");
+      const tree = await signedOut.json();
+      expect(tree).toMatchObject({
+        data: {
+          rootId: owner,
+          members: [
+            { id: owner, generation: 0, hasProfile: true },
+            { id: spouse, generation: 0, hasProfile: true },
+            {
+              id: neverSignedIn,
+              displayName: "discord-relative",
+              avatar: "aaab",
+              generation: 1,
+              hasProfile: false,
+            },
+            { id: relative, generation: 2, hasProfile: true },
+          ],
+          edges: [
+            { from: owner, to: spouse, type: "marriage" },
+            { from: spouse, to: neverSignedIn, type: "adoption" },
+            { from: neverSignedIn, to: relative, type: "adoption" },
+          ],
+          limitReached: false,
+        },
+      });
+      expect(await (await family(owner, owner)).json()).toEqual(tree);
+
+      const before = {
+        id: neverSignedIn,
+        username: "discord-relative",
+        avatar: "aaab",
+      };
+      const after = { ...before, avatar: "aaac" };
+      await userProfileUpdate.execute(client, before as User, after as User);
+      expect(await (await family(owner)).json()).toMatchObject({
+        data: {
+          members: expect.arrayContaining([
+            expect.objectContaining({
+              id: neverSignedIn,
+              avatar: "aaac",
+              hasProfile: false,
+            }),
+          ]),
+        },
+      });
+
+      await recordWebsiteSignIn(identity(neverSignedIn, "New Profile"));
+      const updated = await (await family(owner)).json();
+      expect(updated).toMatchObject({
+        data: {
+          members: expect.arrayContaining([
+            {
+              id: neverSignedIn,
+              displayName: "New Profile",
+              hasProfile: true,
+              username: "new-profile",
+              avatar: "abc",
+              generation: 1,
+            },
+          ]),
+        },
+      });
+
+      await prisma.adoption.create({
+        data: { parentId: relative, childId: owner },
+      });
+      const cyclic = await (await family(owner)).json();
+      expect(cyclic).toHaveProperty("data.members.length", 4);
+      expect(cyclic).toHaveProperty("data.edges.length", 4);
+      expect(await (await family(owner)).json()).toEqual(cyclic);
+    });
+
+    test("caps the website and Discord trees at their respective member limits", async () => {
+      await recordWebsiteSignIn(identity(owner, "Profile Owner"));
+      await prisma.user.createMany({
+        data: largeFamily.map((id) => ({ id, username: id })),
+      });
+      const ids = [owner, ...largeFamily];
+      await prisma.adoption.createMany({
+        data: largeFamily
+          .map((childId, index) => ({
+            parentId: ids[Math.floor(index / 3)]!,
+            childId,
+          }))
+          .reverse(),
+      });
+
+      const web = await (await family(owner)).json();
+      expect(web).toMatchObject({
+        data: {
+          members: ids.slice(0, 100).map((id) => ({ id })),
+          limitReached: true,
+        },
+      });
+      expect(web).toHaveProperty("data.members.length", 100);
+      expect(web).toHaveProperty("data.edges.length", 99);
+      expect(await (await family(owner)).json()).toEqual(web);
+
+      const discord = await loadFamilyGraph(owner);
+      expect(discord.users).toHaveLength(24);
+      expect(discord.truncated).toBe(true);
     });
 
     test("birthday settings and Discord commands share a date and preserve its timezone", async () => {

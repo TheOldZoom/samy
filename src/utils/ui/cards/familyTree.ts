@@ -2,7 +2,7 @@ import path from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 import sharp from "sharp";
 
-import type { FamilyEdge } from "@/utils/family";
+import { familyGenerations, type FamilyEdge } from "@/utils/family";
 import { cachedAvatarUrl, type CachedUser } from "@/utils/userCache";
 
 const AVATAR_SIZE = 72;
@@ -38,33 +38,6 @@ async function avatar(user: CachedUser) {
     .toBuffer();
 }
 
-function levelsFor(rootId: string, users: CachedUser[], edges: FamilyEdge[]) {
-  const levels = new Map([[rootId, 0]]);
-
-  for (let pass = 0; pass < users.length; pass++) {
-    let changed = false;
-    for (const edge of edges) {
-      const from = levels.get(edge.from);
-      const to = levels.get(edge.to);
-      const difference = edge.type === "adoption" ? 1 : 0;
-
-      if (from !== undefined && to === undefined) {
-        levels.set(edge.to, from + difference);
-        changed = true;
-      } else if (to !== undefined && from === undefined) {
-        levels.set(edge.from, to - difference);
-        changed = true;
-      }
-    }
-    if (!changed) break;
-  }
-
-  for (const user of users) {
-    if (!levels.has(user.id)) levels.set(user.id, 0);
-  }
-  return levels;
-}
-
 export async function renderFamilyTreeCard(
   rootId: string,
   users: CachedUser[],
@@ -78,7 +51,7 @@ export async function renderFamilyTreeCard(
   const cached = cache.get(key);
   if (cached) return Buffer.from(cached);
 
-  const levels = levelsFor(rootId, users, edges);
+  const levels = familyGenerations(rootId, users, edges);
   const rows = new Map<number, CachedUser[]>();
   for (const user of users) {
     const level = levels.get(user.id)!;

@@ -1,4 +1,5 @@
 import prisma from "@/libs/Prisma";
+import type { Prisma } from "@/libs/prisma/client";
 
 export type FamilyEdge = {
   from: string;
@@ -145,7 +146,17 @@ export function adoptionRestrictionReason(
   return null;
 }
 
-export async function loadFamilyGraph(rootId: string, limit = 24) {
+export async function loadFamilyGraph(
+  rootId: string,
+  limit = 24,
+  {
+    db = prisma,
+    deterministic = false,
+  }: {
+    db?: Prisma.TransactionClient;
+    deterministic?: boolean;
+  } = {},
+) {
   const ids = new Set([rootId]);
   const edges = new Map<string, FamilyEdge>();
   let frontier = [rootId];
@@ -153,14 +164,20 @@ export async function loadFamilyGraph(rootId: string, limit = 24) {
 
   while (frontier.length) {
     const [adoptions, memberships] = await Promise.all([
-      prisma.adoption.findMany({
+      db.adoption.findMany({
         where: {
           OR: [{ parentId: { in: frontier } }, { childId: { in: frontier } }],
         },
       }),
-      prisma.marriageMember.findMany({
+      db.marriageMember.findMany({
         where: { userId: { in: frontier } },
-        include: { marriage: { include: { members: true } } },
+        include: {
+          marriage: {
+            include: {
+              members: deterministic ? { orderBy: { userId: "asc" } } : true,
+            },
+          },
+        },
       }),
     ]);
     const discovered: string[] = [];
@@ -178,6 +195,15 @@ export async function loadFamilyGraph(rootId: string, limit = 24) {
         const [from, to] = [membership.userId, spouse.userId].sort();
         foundEdges.push({ from: from!, to: to!, type: "marriage" });
       }
+    }
+
+    if (deterministic) {
+      foundEdges.sort(
+        (a, b) =>
+          a.from.localeCompare(b.from) ||
+          a.to.localeCompare(b.to) ||
+          a.type.localeCompare(b.type),
+      );
     }
 
     for (const edge of foundEdges) {
@@ -200,9 +226,40 @@ export async function loadFamilyGraph(rootId: string, limit = 24) {
     frontier = discovered;
   }
 
-  const users = await prisma.user.findMany({
+  const users = await db.user.findMany({
     where: { id: { in: [...ids] } },
   });
 
   return { ids: [...ids], users, edges: [...edges.values()], truncated };
+}
+
+export function familyGenerations(
+  rootId: string,
+  users: { id: string }[],
+  edges: FamilyEdge[],
+) {
+  const levels = new Map([[rootId, 0]]);
+
+  for (let pass = 0; pass < users.length; pass++) {
+    let changed = false;
+    for (const edge of edges) {
+      const from = levels.get(edge.from);
+      const to = levels.get(edge.to);
+      const difference = edge.type === "adoption" ? 1 : 0;
+
+      if (from !== undefined && to === undefined) {
+        levels.set(edge.to, from + difference);
+        changed = true;
+      } else if (to !== undefined && from === undefined) {
+        levels.set(edge.from, to - difference);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+
+  for (const user of users) {
+    if (!levels.has(user.id)) levels.set(user.id, 0);
+  }
+  return levels;
 }
