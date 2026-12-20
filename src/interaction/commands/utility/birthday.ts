@@ -1,14 +1,9 @@
-import {
-  ApplicationCommandOptionType,
-  escapeMarkdown,
-} from "discord.js";
+import { ApplicationCommandOptionType, escapeMarkdown } from "discord.js";
 
 import Command, { Subcommand } from "@/classes/Command";
 import prisma from "@/libs/Prisma";
-import {
-  formatMonthDay,
-  parseBirthdayDate,
-} from "@/utils/birthday";
+import { saveBirthday } from "@/libs/Birthdays";
+import { formatMonthDay, parseBirthdayDate } from "@/utils/birthday";
 import { icons } from "@/utils/icons";
 import { normalizeTimeZone, suggestTimeZones } from "@/utils/timezone";
 import { Container, Text, v2 } from "@/utils/ui/components";
@@ -32,10 +27,7 @@ function error(message: string) {
 function success(content: string) {
   return {
     ...v2(
-      new Container().text(
-        Text(`-# ${icons.bday} · Birthday`),
-        Text(content),
-      ),
+      new Container().text(Text(`-# ${icons.bday} · Birthday`), Text(content)),
     ),
     ephemeral: true,
     allowedMentions: { parse: [] },
@@ -100,41 +92,28 @@ export default new Command({
           "timezone",
           ApplicationCommandOptionType.String,
         );
-        let timezone: string;
-        if (timezoneInput) {
-          timezone = parseTimeZone(timezoneInput) ?? "";
-          if (!timezone) {
-            await interaction.reply(
-              error("Choose a valid timezone from autocomplete."),
-            );
-            return;
-          }
-        } else {
-          const user = await prisma.user.findUnique({
-            where: { id: interaction.user.id },
-            select: { timezone: true },
-          });
-          timezone = user?.timezone ?? "UTC";
+        const timezone = timezoneInput
+          ? parseTimeZone(timezoneInput)
+          : undefined;
+        if (timezone === null) {
+          await interaction.reply(
+            error("Choose a valid timezone from autocomplete."),
+          );
+          return;
         }
 
-        await prisma.birthday.upsert({
-          where: { userId: interaction.user.id },
-          create: {
-            userId: interaction.user.id,
-            month: parsed.month,
-            day: parsed.day,
-            timezone,
-          },
-          update: {
-            month: parsed.month,
-            day: parsed.day,
-            timezone,
-          },
+        const user = interaction.user;
+        const birthday = await prisma.$transaction(async (tx) => {
+          await tx.user.createMany({
+            data: { id: user.id, username: user.username, avatar: user.avatar },
+            skipDuplicates: true,
+          });
+          return saveBirthday(tx, user.id, parsed, timezone);
         });
 
         await interaction.reply(
           success(
-            `**${escapeMarkdown(formatMonthDay(parsed.month, parsed.day))}** saved for **${escapeMarkdown(interaction.user.username)}** in \`${escapeMarkdown(timezone.replaceAll("_", " "))}\`.`,
+            `**${escapeMarkdown(formatMonthDay(parsed.month, parsed.day))}** saved for **${escapeMarkdown(user.username)}** in \`${escapeMarkdown((birthday.timezone ?? "UTC").replaceAll("_", " "))}\`.`,
           ),
         );
       },
@@ -145,9 +124,11 @@ export default new Command({
       async execute(_client, interaction) {
         await interaction.defer();
 
-        const result = await prisma.birthday.delete({
-          where: { userId: interaction.user.id },
-        }).catch(() => null);
+        const result = await prisma.birthday
+          .delete({
+            where: { userId: interaction.user.id },
+          })
+          .catch(() => null);
 
         await interaction.reply(
           result
@@ -167,9 +148,7 @@ export default new Command({
         });
 
         if (!birthday) {
-          await interaction.reply(
-            error("You don't have a birthday saved."),
-          );
+          await interaction.reply(error("You don't have a birthday saved."));
           return;
         }
 

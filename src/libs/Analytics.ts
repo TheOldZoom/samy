@@ -65,19 +65,5 @@ export async function recordGuildEvent(event: GuildEventInput) {
 }
 
 export function startAnalytics() {
-  const timer = analytics.start();
-  const cleanup = setInterval(async () => {
-    const configs = await prisma.guildConfig.findMany({
-      select: { guildId: true, analyticsRetentionDays: true },
-    });
-    for (const config of configs) {
-      const cutoff = new Date(
-        Date.now() - Math.max(1, config.analyticsRetentionDays) * 86_400_000,
-      );
-      await prisma.guildEvent.deleteMany({
-        where: { guildId: config.guildId, createdAt: { lt: cutoff } },
-      });
-    }
-  }, 86_400_000);
-  return { timer, cleanup };
+  return analytics.start();
 }

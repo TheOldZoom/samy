@@ -28,12 +28,20 @@ export function parseBirthdayDate(input: string): BirthdayDate | null {
     day = numbers[1]!;
   }
 
-  if (month < 1 || month > 12 || day < 1) return null;
+  return isValidBirthdayDate(month, day) ? { month, day } : null;
+}
 
+export function isValidBirthdayDate(month: number, day: number) {
+  if (
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1
+  )
+    return false;
   const daysInMonth = new Date(Date.UTC(2000, month, 0)).getUTCDate();
-  if (day > daysInMonth) return null;
-
-  return { month, day };
+  return day <= daysInMonth;
 }
 
 export function dateInTimeZone(timeZone: string, now = new Date()) {
@@ -62,5 +70,6 @@ export function formatMonthDay(month: number, day: number) {
   return new Intl.DateTimeFormat("en-US", {
     month: "long",
     day: "numeric",
+    timeZone: "UTC",
   }).format(new Date(Date.UTC(2000, month - 1, day)));
 }

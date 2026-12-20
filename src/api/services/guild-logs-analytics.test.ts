@@ -9,7 +9,7 @@ import {
 } from "discord.js";
 import { logActionColor } from "@/libs/ServerLogging";
 import {
-  isValidAnalyticsRetentionDays,
+  isValidAnalyticsRangeDays,
   logChannelRouting,
   setupGuildLogChannels,
 } from "./guild-logs-analytics";
@@ -25,11 +25,11 @@ describe("server log colours", () => {
   });
 });
 
-describe("analytics retention limit", () => {
-  test("allows up to three years and rejects longer retention", () => {
-    expect(isValidAnalyticsRetentionDays(365)).toBe(true);
-    expect(isValidAnalyticsRetentionDays(1095)).toBe(true);
-    expect(isValidAnalyticsRetentionDays(1096)).toBe(false);
+describe("analytics chart range", () => {
+  test("bounds explicit date ranges to 1095 days", () => {
+    expect(isValidAnalyticsRangeDays(365)).toBe(true);
+    expect(isValidAnalyticsRangeDays(1095)).toBe(true);
+    expect(isValidAnalyticsRangeDays(1096)).toBe(false);
   });
 });
 

@@ -6,6 +6,7 @@ import {
 } from "../http/private-request";
 import {
   fail,
+  okay,
   privateJson,
   snowflake,
   type Body,
@@ -17,6 +18,11 @@ import {
   exchangeDiscordVerificationCode,
 } from "../services/discord-website";
 import { userSettings } from "../services/user-settings";
+import {
+  getWebsiteProfile,
+  recordWebsiteSignIn,
+  websiteProfileSession,
+} from "../services/website-profile";
 import { guildRoute } from "./private/guilds";
 import { messagePreviewRoute } from "./private/message-preview";
 import {
@@ -63,6 +69,17 @@ export function createPrivateRoutes(client: Client) {
       );
     }
     const result = await exchangeDiscordCode(c.var.body);
+    if ("exchange" in result) {
+      const { user, accessToken, expiresIn } = result.exchange;
+      await recordWebsiteSignIn(user);
+      return privateJson(
+        okay({
+          user: { id: user.id, username: user.username, avatar: user.avatar },
+          accessToken,
+          expiresIn,
+        }),
+      );
+    }
     if (result.status >= 500)
       client.logger.error(
         { status: result.status, reason: result.error?.message },
@@ -111,6 +128,29 @@ export function createPrivateRoutes(client: Client) {
         client,
         c.req.header("x-samy-user-id") ?? "",
         c.var.body,
+      ),
+    ),
+  );
+  app.use("/users/*", async (c, next) => {
+    if (!process.env.WEBSITE_API_SECRET)
+      return privateJson(
+        fail(503, "Account access requires private API authentication"),
+      );
+    await next();
+  });
+  app.post("/users/profile/session", async (c) =>
+    privateJson(
+      await websiteProfileSession(
+        c.req.header("x-samy-user-id") ?? "",
+        c.var.body,
+      ),
+    ),
+  );
+  app.get("/users/profile/:userId", async (c) =>
+    privateJson(
+      await getWebsiteProfile(
+        c.req.param("userId"),
+        c.req.header("x-samy-user-id") ?? "",
       ),
     ),
   );

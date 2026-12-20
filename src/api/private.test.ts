@@ -8,6 +8,7 @@ import Client from "@/classes/Client";
 import { buildScriptMessage } from "@/libs/scripting";
 import { TIME_ZONES } from "@/utils/timezone";
 import { createWebsiteApi } from "./server";
+import { exchangeDiscordCode } from "./services/discord-website";
 import { executeGuildAction } from "./services/guild-action";
 import { lockdownRetryAt } from "./services/lockdown-action";
 
@@ -88,6 +89,9 @@ describe("private website API", () => {
             id: userId,
             username: "Sam",
             avatar: "avatar-hash",
+            global_name: "Samy User",
+            banner: "a_abcdef",
+            accent_color: 0,
           }),
           { status: 200 },
         ),
@@ -97,21 +101,20 @@ describe("private website API", () => {
     } as unknown as Client;
     try {
       const app = createWebsiteApi(client, "http://localhost");
-      const response = await app.request(
-        "http://localhost/internal/v1/auth/discord/exchange",
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${secret}` },
-          body: JSON.stringify({
-            code: "single-use-code",
-            redirectUri: "http://localhost:3000/api/auth/callback",
-          }),
-        },
-      );
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({
-        data: {
-          user: { id: userId, username: "Sam", avatar: "avatar-hash" },
+      const response = await exchangeDiscordCode({
+        code: "single-use-code",
+        redirectUri: "http://localhost:3000/api/auth/callback",
+      });
+      expect(response).toEqual({
+        exchange: {
+          user: {
+            id: userId,
+            username: "Sam",
+            avatar: "avatar-hash",
+            displayName: "Samy User",
+            banner: "a_abcdef",
+            accentColor: 0,
+          },
           accessToken: "oauth-access-token",
           expiresIn: 3600,
         },

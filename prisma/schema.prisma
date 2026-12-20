@@ -19,6 +19,27 @@ model User {
   childAdoptions     Adoption[]      @relation("AdoptionChild")
   afkStatuses        AfkStatus[]
   birthday           Birthday?
+  websiteProfile     WebsiteProfile?
+}
+
+model WebsiteProfile {
+  userId           String   @id
+  signedInAt       DateTime @default(now())
+  username         String
+  displayName      String
+  avatar           String?
+  banner           String?
+  accentColor      Int?
+  shareMessages    Boolean  @default(true)
+  shareInvites     Boolean  @default(true)
+  shareInviteJoins Boolean  @default(true)
+  shareServerJoins Boolean  @default(true)
+  shareVoice       Boolean  @default(true)
+  shareCommands    Boolean  @default(true)
+  shareBirthday    Boolean  @default(false)
+  shareFamily      Boolean  @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model AfkStatus {
@@ -75,7 +96,7 @@ model GuildConfig {
   mentionLinksEnabled                Boolean   @default(false)
   publicShowcaseEnabled              Boolean   @default(false)
   analyticsEnabled                   Boolean   @default(true)
-  analyticsRetentionDays             Int       @default(365)
+  analyticsRetentionDays             Int       @default(365) @ignore
   fakeJoinWindowMinutes              Int       @default(10)
   logDefaultChannelId                String?
   logMessagesEnabled                 Boolean   @default(false)
@@ -216,6 +237,8 @@ model GuildEvent {
 
   @@index([guildId, createdAt])
   @@index([guildId, type, createdAt])
+  @@index([type, actorId])
+  @@index([type, targetId])
 }
 
 model GuildLogEvent {

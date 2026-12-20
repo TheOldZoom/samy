@@ -5,6 +5,7 @@ import {
   type Guild,
 } from "discord.js";
 import prisma from "@/libs/Prisma";
+import { Prisma } from "@/libs/prisma/client";
 import {
   fail,
   okay,
@@ -29,16 +30,15 @@ const categories = {
 
 type LogCategory = keyof typeof categories;
 
-const MAX_ANALYTICS_DAYS = 1095;
-const DEFAULT_ANALYTICS_DAYS = 365;
+const MAX_CHART_DAYS = 1095;
 const DAY_MS = 86_400_000;
 
-export function isValidAnalyticsRetentionDays(value: unknown): value is number {
+export function isValidAnalyticsRangeDays(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isInteger(value) &&
     value >= 1 &&
-    value <= MAX_ANALYTICS_DAYS
+    value <= MAX_CHART_DAYS
   );
 }
 
@@ -454,20 +454,15 @@ export async function guildAnalyticsSettings(
   if (method === "GET") {
     const config = await prisma.guildConfig.findUnique({
       where: { guildId: guild.id },
+      select: { analyticsEnabled: true, fakeJoinWindowMinutes: true },
     });
     return okay({
       enabled: config?.analyticsEnabled ?? true,
-      retentionDays: config?.analyticsRetentionDays ?? DEFAULT_ANALYTICS_DAYS,
       fakeJoinWindowMinutes: config?.fakeJoinWindowMinutes ?? 10,
     });
   }
   if (typeof body.enabled !== "boolean")
     return fail(400, "Analytics enabled must be true or false");
-  if (
-    body.retentionDays !== undefined &&
-    !isValidAnalyticsRetentionDays(body.retentionDays)
-  )
-    return fail(400, "Retention must be between 1 and 1095 days (3 years)");
   if (
     body.fakeJoinWindowMinutes !== undefined &&
     (typeof body.fakeJoinWindowMinutes !== "number" ||
@@ -481,22 +476,17 @@ export async function guildAnalyticsSettings(
     create: {
       guildId: guild.id,
       analyticsEnabled: body.enabled,
-      ...(body.retentionDays !== undefined
-        ? { analyticsRetentionDays: body.retentionDays }
-        : {}),
       ...(body.fakeJoinWindowMinutes !== undefined
         ? { fakeJoinWindowMinutes: body.fakeJoinWindowMinutes }
         : {}),
     },
     update: {
       analyticsEnabled: body.enabled,
-      ...(body.retentionDays !== undefined
-        ? { analyticsRetentionDays: body.retentionDays }
-        : {}),
       ...(body.fakeJoinWindowMinutes !== undefined
         ? { fakeJoinWindowMinutes: body.fakeJoinWindowMinutes }
         : {}),
     },
+    select: { guildId: true },
   });
   return guildAnalyticsSettings(guild, "GET", body);
 }
@@ -517,6 +507,7 @@ type ActivityCounts = {
 type ActivityRow = ActivityCounts & {
   date: string | null;
   messageAuthors: number;
+  firstRecordedDate: string | null;
 };
 
 type RankingRow = {
@@ -544,61 +535,33 @@ export async function guildAnalyticsSummary(
 ): Promise<Result> {
   const range = str(body.range || "7d");
   const requestedDays = /^([1-9]\d{0,3})d$/.exec(range)?.[1];
-  if (range !== "all" && !isValidAnalyticsRetentionDays(Number(requestedDays)))
+  if (range !== "all" && !isValidAnalyticsRangeDays(Number(requestedDays)))
     return fail(400, "Range must be between 1d and 1095d, or all");
 
   const config = await prisma.guildConfig.findUnique({
     where: { guildId: guild.id },
-    select: { analyticsEnabled: true, analyticsRetentionDays: true },
+    select: { analyticsEnabled: true },
   });
-  const retentionDays = isValidAnalyticsRetentionDays(
-    config?.analyticsRetentionDays,
-  )
-    ? config.analyticsRetentionDays
-    : DEFAULT_ANALYTICS_DAYS;
-  const days =
-    range === "all"
-      ? retentionDays
-      : Math.min(Number(requestedDays), retentionDays);
+  const allHistory = range === "all";
   const now = new Date();
   const today = Date.UTC(
     now.getUTCFullYear(),
     now.getUTCMonth(),
     now.getUTCDate(),
   );
-  const from = new Date(today - (days - 1) * DAY_MS);
+  const chartDays = allHistory ? MAX_CHART_DAYS : Number(requestedDays);
+  const chartStart = new Date(today - (chartDays - 1) * DAY_MS);
+  const since = allHistory
+    ? Prisma.empty
+    : Prisma.sql`AND "createdAt" >= ${chartStart}`;
   const endDate = now.toISOString().slice(0, 10);
-  const window = {
-    range,
-    days,
-    retentionDays,
-    fromDate: from.toISOString().slice(0, 10),
-    endDate,
-  };
-  if (config?.analyticsEnabled === false)
-    return okay({
-      ...window,
-      enabled: false,
-      firstRecordedDate: null,
-      totals: { ...noActivity, messageAuthors: 0 },
-      joins: [],
-      leaves: [],
-      netGrowth: [],
-      messagesPerDay: [],
-      voiceHoursPerDay: [],
-      activity: [],
-      topChannels: [],
-      topVoiceChannels: [],
-      topCommands: [],
-      topInviters: [],
-    });
 
-  // GuildEvent timestamps are stored in UTC. Group in Postgres so long ranges
-  // return a bounded set of dated rows and rankings.
+  // Older events contribute to the totals without adding chart points.
   const [activity, rankings] = await Promise.all([
     prisma.$queryRaw<ActivityRow[]>`
       SELECT
-        "createdAt"::date::text AS date,
+        day::text AS date,
+        MIN("createdAt")::date::text AS "firstRecordedDate",
         COUNT(*) FILTER (WHERE type = 'member_join')::float8 AS joins,
         COUNT(*) FILTER (WHERE type = 'member_leave')::float8 AS leaves,
         COALESCE(SUM(CASE WHEN metadata->>'count' ~ '^[0-9]{1,12}$'
@@ -616,12 +579,17 @@ export async function guildAnalyticsSummary(
         COUNT(*) FILTER (WHERE type = 'moderation_action')::float8 AS "moderationActions",
         COUNT(*) FILTER (WHERE type = 'role_assigned' AND metadata->>'flow' = 'verification')::float8 AS verifications,
         COUNT(DISTINCT "actorId") FILTER (WHERE type = 'message_create')::float8 AS "messageAuthors"
-      FROM "GuildEvent"
-      WHERE "guildId" = ${guild.id} AND "createdAt" >= ${from} AND "createdAt" <= ${now}
-        AND type IN ('member_join', 'member_leave', 'message_create', 'message_delete', 'voice_join',
-          'voice_leave', 'command_used', 'invite_use', 'moderation_action', 'role_assigned')
-      GROUP BY GROUPING SETS (("createdAt"::date), ())
-      ORDER BY "createdAt"::date ASC NULLS LAST
+      FROM (
+        SELECT type, metadata, "actorId", "createdAt",
+          CASE WHEN "createdAt" >= ${chartStart} THEN "createdAt"::date END AS day
+        FROM "GuildEvent"
+        WHERE "guildId" = ${guild.id} AND "createdAt" <= ${now} ${since}
+          AND type IN ('member_join', 'member_leave', 'message_create', 'message_delete', 'voice_join',
+            'voice_leave', 'command_used', 'invite_use', 'moderation_action', 'role_assigned')
+      ) events
+      GROUP BY GROUPING SETS ((day), ())
+      HAVING day IS NOT NULL OR GROUPING(day) = 1
+      ORDER BY day ASC NULLS LAST
     `,
     prisma.$queryRaw<RankingRow[]>`
       WITH events AS (
@@ -646,7 +614,7 @@ export async function guildAnalyticsSummary(
             ELSE 1
           END AS amount
         FROM "GuildEvent"
-        WHERE "guildId" = ${guild.id} AND "createdAt" >= ${from} AND "createdAt" <= ${now}
+        WHERE "guildId" = ${guild.id} AND "createdAt" <= ${now} ${since}
           AND type IN ('message_create', 'voice_leave', 'command_used', 'invite_use')
       ),
       ranked AS (
@@ -660,16 +628,28 @@ export async function guildAnalyticsSummary(
     `,
   ]);
 
-  const { date: _date, ...totals } = activity.find(
-    (row) => row.date === null,
-  ) ?? {
+  const {
+    date: _date,
+    firstRecordedDate,
+    ...totals
+  } = activity.find((row) => row.date === null) ?? {
     ...noActivity,
     date: null,
+    firstRecordedDate: null,
     messageAuthors: 0,
   };
   const dated = new Map(
     activity.flatMap((row) => (row.date ? [[row.date, row] as const] : [])),
   );
+  const from = allHistory
+    ? new Date(
+        Math.max(
+          chartStart.getTime(),
+          Date.parse(firstRecordedDate ?? endDate),
+        ),
+      )
+    : chartStart;
+  const days = (today - from.getTime()) / DAY_MS + 1;
   let net = 0;
   const rows = Array.from({ length: days }, (_, index) => {
     const date = new Date(from.getTime() + index * DAY_MS)
@@ -681,9 +661,15 @@ export async function guildAnalyticsSummary(
   });
   const channelName = (id: string) => guild.channels.cache.get(id)?.name;
   return okay({
-    ...window,
-    enabled: true,
-    firstRecordedDate: dated.keys().next().value ?? null,
+    range,
+    days,
+    enabled: config?.analyticsEnabled ?? true,
+    fromDate: allHistory
+      ? (firstRecordedDate ?? endDate)
+      : from.toISOString().slice(0, 10),
+    chartFromDate: from.toISOString().slice(0, 10),
+    endDate,
+    firstRecordedDate,
     totals,
     joins: rows.map(({ date, joins }) => ({ date, value: joins })),
     leaves: rows.map(({ date, leaves }) => ({ date, value: leaves })),

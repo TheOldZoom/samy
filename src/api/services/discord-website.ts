@@ -117,52 +117,70 @@ export async function exchangeDiscordCode(
   )
     return fail(503, "Discord returned an invalid sign-in response");
 
-  const userResponse = await fetch(`${discordApi}/users/@me`, {
-    headers: { Authorization: `Bearer ${token.access_token}` },
+  const identity = await loadDiscordIdentity(token.access_token);
+  if (!("user" in identity)) return identity;
+  const { user } = identity;
+  return {
+    exchange: {
+      user,
+      accessToken: token.access_token,
+      expiresIn: token.expires_in,
+    },
+  };
+}
+
+export type DiscordIdentity = {
+  id: string;
+  username: string;
+  avatar: string | null;
+  displayName: string;
+  banner: string | null;
+  accentColor: number | null;
+};
+
+export async function loadDiscordIdentity(accessToken: string) {
+  const response = await fetch(`${discordApi}/users/@me`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
     signal: AbortSignal.timeout(7000),
   });
-  if (userResponse.status === 429 || userResponse.status >= 500)
+  if (response.status === 429 || response.status >= 500)
     return fail(503, "Discord sign-in is temporarily unavailable");
-  if (!userResponse.ok)
-    return fail(401, "Discord identity could not be verified");
+  if (!response.ok) return fail(401, "Discord identity could not be verified");
 
-  const user = (await userResponse.json()) as {
-    id?: unknown;
-    username?: unknown;
-    avatar?: unknown;
-  };
+  const user = (await response.json()) as Record<string, unknown>;
+  const { id, username, avatar, global_name, banner, accent_color } = user;
   if (
-    !snowflake(user.id) ||
-    typeof user.username !== "string" ||
-    !(typeof user.avatar === "string" || user.avatar === null)
+    !snowflake(id) ||
+    typeof id !== "string" ||
+    typeof username !== "string" ||
+    !(typeof avatar === "string" || avatar === null)
   )
     return fail(503, "Discord returned an invalid identity response");
 
-  return okay({
-    user: { id: user.id, username: user.username, avatar: user.avatar },
-    accessToken: token.access_token,
-    expiresIn: token.expires_in,
-  });
+  return {
+    user: {
+      id,
+      username,
+      avatar,
+      displayName:
+        typeof global_name === "string" && global_name ? global_name : username,
+      banner: typeof banner === "string" ? banner : null,
+      accentColor:
+        typeof accent_color === "number" &&
+        Number.isInteger(accent_color) &&
+        accent_color >= 0 &&
+        accent_color <= 0xffffff
+          ? accent_color
+          : null,
+    } satisfies DiscordIdentity,
+  };
 }
 
 export async function exchangeDiscordVerificationCode(body: Body) {
   const result = await exchangeDiscordCode(body, "/api/verification/callback");
-  if (result.status !== 200) return result;
-  const data = result.data;
-  if (
-    !data ||
-    typeof data !== "object" ||
-    !("user" in data) ||
-    !data.user ||
-    typeof data.user !== "object" ||
-    !("id" in data.user)
-  )
-    return fail(503, "Discord returned an invalid sign-in response");
-  const id = data.user.id;
-  if (typeof id !== "string" || !snowflake(id))
-    return fail(503, "Discord returned an invalid identity response");
-  return okay({ user: { id } });
+  if (!("exchange" in result)) return result;
+  return okay({ user: { id: result.exchange.user.id } });
 }
 
 async function loadDiscordUserGuilds(
