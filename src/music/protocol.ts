@@ -129,6 +129,10 @@ export const connectionInput = z
       ctx.addIssue({ code: "custom", message: "Enter your Libre.fm username" });
       return z.NEVER;
     }
+    if (input.provider === "statsfm" && !account) {
+      ctx.addIssue({ code: "custom", message: "Enter your stats.fm username" });
+      return z.NEVER;
+    }
     if (!instance && !account && !input.key) {
       ctx.addIssue({
         code: "custom",
@@ -140,6 +144,9 @@ export const connectionInput = z
   });
 export type Connection = z.output<typeof connectionInput>;
 
+export const statsFmId = z.string().regex(/^\d{1,20}$/);
+export const MUSIC_RECENT_LIMIT = 20;
+
 const detailsTrack = z.object({
   title: z.string().min(1).max(300),
   artist: z.string().max(300).optional(),
@@ -149,6 +156,13 @@ const detailsTrack = z.object({
       track: z.number().int().positive().optional(),
       artist: z.number().int().positive().optional(),
       album: z.number().int().positive().optional(),
+    })
+    .optional(),
+  statsfm: z
+    .object({
+      track: statsFmId.optional(),
+      artist: statsFmId.optional(),
+      album: statsFmId.optional(),
     })
     .optional(),
 });
@@ -190,23 +204,16 @@ export const musicItem = detailsTrack.extend({
   trackUrl: z
     .string()
     .max(2048)
-    .regex(/^https:\/\/www\.last\.fm\/music\/[^\s<>]+$/i)
+    .regex(/^https:\/\/[^\s<>]+$/i)
     .optional(),
   recordingMbid: z.uuid().optional(),
   durationSeconds: z.number().int().nonnegative().optional(),
-  statsfm: z
-    .object({
-      track: z.string().optional(),
-      artist: z.string().optional(),
-      album: z.string().optional(),
-    })
-    .optional(),
 });
 export type MusicItem = z.infer<typeof musicItem>;
 
 export const musicResult = z.object({
   account: z.string().max(300).optional(),
-  items: z.array(musicItem).max(10),
+  items: z.array(musicItem).max(MUSIC_RECENT_LIMIT),
   pending: z.boolean().optional(),
 });
 export type MusicResult = z.infer<typeof musicResult>;

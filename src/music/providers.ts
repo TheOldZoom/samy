@@ -5,7 +5,9 @@ import {
   isSelfHosted,
   normalizeBase,
   providerTimeoutMs,
+  MUSIC_RECENT_LIMIT as RECENT,
   MusicError,
+  statsFmId,
   type Connection,
   type MusicExtra,
   type MusicItem,
@@ -14,7 +16,6 @@ import {
   type Ranking,
 } from "./protocol";
 
-const RECENT = 20;
 const TOP = 10;
 const MAX_JSON_BYTES = 1024 * 1024;
 const RELAY_IP = "2a06:98c0:3600::103";
@@ -38,8 +39,18 @@ const tokenResult = z.object({
 
 function read<T>(schema: z.ZodType<T>, data: unknown): T {
   const parsed = schema.safeParse(data);
-  if (!parsed.success)
+  if (!parsed.success) {
+    console.warn(
+      {
+        issues: parsed.error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      },
+      "music provider returned an unsupported response",
+    );
     throw new MusicError(422, "The provider returned an unsupported response");
+  }
   return parsed.data;
 }
 
@@ -55,16 +66,45 @@ const lastFmProRequired =
 function audioscrobblerError(data: unknown, name: string) {
   const error = providerError.safeParse(data);
   if (!error.success) return;
-  if (name === "Last.fm" && error.data.error === 33)
+  if (name === "Last.fm" && error.data.error === 33) {
+    console.warn(
+      { provider: name, errorCode: error.data.error },
+      "last.fm pro subscription required",
+    );
     throw new MusicError(403, lastFmProRequired);
-  if (authErrors.has(error.data.error))
+  }
+  if (authErrors.has(error.data.error)) {
+    console.warn(
+      { provider: name, errorCode: error.data.error },
+      "music provider rejected the API key",
+    );
     throw new MusicError(403, `${name} rejected the API key`);
-  if (error.data.error === 29)
+  }
+  if (error.data.error === 29) {
+    console.warn(
+      { provider: name, errorCode: error.data.error },
+      "music provider rate limiting",
+    );
     throw new MusicError(429, `${name} is rate limiting requests`);
-  if (error.data.error === 6 || error.data.error === 7)
+  }
+  if (error.data.error === 6 || error.data.error === 7) {
+    console.warn(
+      { provider: name, errorCode: error.data.error },
+      "music provider account not found",
+    );
     throw new MusicError(404, `${name} could not find that account`);
-  if (error.data.error === 3)
+  }
+  if (error.data.error === 3) {
+    console.warn(
+      { provider: name, errorCode: error.data.error },
+      "music provider does not support that list",
+    );
     throw new MusicError(422, `This ${name} server does not support that list`);
+  }
+  console.warn(
+    { provider: name, errorCode: error.data.error },
+    "music provider temporarily unavailable",
+  );
   throw new MusicError(502, `${name} is temporarily unavailable`);
 }
 
@@ -120,7 +160,7 @@ export async function readProvider(
           "api_key",
           connection.key || "00000000000000000000000000000000",
         );
-    } else if (connection.key) {
+    } else if (connection.key && connection.provider !== "statsfm") {
       headers.set("Authorization", `Token ${connection.key}`);
     }
     let response: Response;
@@ -132,8 +172,23 @@ export async function readProvider(
         signal: requestSignal,
       });
     } catch {
-      if (requestSignal.aborted)
+      if (requestSignal.aborted) {
+        console.warn(
+          {
+            provider: connection.provider,
+            operation: operation.operation,
+          },
+          "music provider request timed out",
+        );
         throw new MusicError(504, "The music provider timed out");
+      }
+      console.warn(
+        {
+          provider: connection.provider,
+          operation: operation.operation,
+        },
+        "music provider request failed",
+      );
       throw new MusicError(502, "The music provider is unavailable");
     }
 
@@ -186,8 +241,23 @@ export async function readProvider(
           : MAX_JSON_BYTES;
       return await boundedJson(response, limit);
     } catch {
-      if (requestSignal.aborted)
+      if (requestSignal.aborted) {
+        console.warn(
+          {
+            provider: connection.provider,
+            operation: operation.operation,
+          },
+          "music provider response parse timed out",
+        );
         throw new MusicError(504, "The music provider timed out");
+      }
+      console.warn(
+        {
+          provider: connection.provider,
+          operation: operation.operation,
+        },
+        "music provider returned invalid JSON",
+      );
       throw new MusicError(
         422,
         "The provider returned oversized or invalid JSON",
@@ -205,10 +275,16 @@ export async function readProvider(
       return {
         items: [await koitoDetails(track, fields, getDetails, getArtwork)],
       };
-    if (connection.provider === "lastfm")
+    if (connection.provider === "lastfm" || gnu)
       return {
         items: [
-          await lastFmSummary(track, connection.account, fields, getDetails),
+          await audioscrobblerDetails(
+            track,
+            connection.account,
+            fields,
+            getDetails,
+            base,
+          ),
         ],
       };
     if (
@@ -224,6 +300,13 @@ export async function readProvider(
         z.object({ payload: z.object({ count }) }),
       );
       return { items: [{ ...track, totalCount: data?.payload.count }] };
+    }
+    if (connection.provider === "maloja" && fields.has("listener.plays")) {
+      const data = await optionalMetadata(
+        getDetails("/apis/mlj_1/numscrobbles"),
+        z.object({ status: z.literal("ok"), amount: count }),
+      );
+      return { items: [{ ...track, totalCount: data?.amount }] };
     }
     if (connection.provider === "statsfm") {
       return {
@@ -242,6 +325,7 @@ export async function readProvider(
         connection.account,
         operation,
         gnu ? "Libre.fm" : "Last.fm",
+        base,
       );
     case "koito":
       return koito(get, connection, operation, getArtwork);
@@ -712,43 +796,77 @@ async function maloja(
   };
 }
 
-const statsFmId = z.union([z.string(), z.number()]).transform(String);
+const statsFmResponseId = z
+  .union([statsFmId, z.number().int().nonnegative()])
+  .transform(String);
 
 const statsFmTrack = z.object({
-  id: statsFmId,
+  id: statsFmResponseId,
   name: text,
-  artists: z.array(z.object({ id: statsFmId, name: text })).default([]),
-  albums: z.array(z.object({ id: statsFmId, name: text })).default([]),
+  artists: z.array(z.object({ id: statsFmResponseId, name: text })).default([]),
+  albums: z
+    .array(
+      z.object({
+        id: statsFmResponseId,
+        name: text,
+        image: z
+          .string()
+          .max(2048)
+          .url()
+          .startsWith("https://")
+          .nullish()
+          .catch(undefined),
+      }),
+    )
+    .default([]),
   durationMs: count.optional().catch(undefined),
 });
 
-const statsFmStream = z.object({
-  endTime: z
-    .string()
-    .transform((value) => Math.floor(Date.parse(value) / 1000))
-    .pipe(z.number().int().nonnegative().max(253402300799)),
-  track: statsFmTrack,
+const statsFmDate = z
+  .string()
+  .transform((value) => Math.floor(Date.parse(value) / 1000))
+  .pipe(z.number().int().nonnegative().max(253402300799));
+
+const statsFmStream = z.object({ endTime: statsFmDate, track: statsFmTrack });
+
+const statsFmCurrent = z.object({
+  item: z
+    .object({
+      date: statsFmDate.optional().catch(undefined),
+      isPlaying: z.boolean().optional(),
+      track: statsFmTrack.nullish(),
+    })
+    .nullish(),
 });
 
-function statsFmTrackItem(stream: z.infer<typeof statsFmStream>, totalCount?: number) {
-  const track = stream.track;
+function statsFmTrackItem(track: z.infer<typeof statsFmTrack>): MusicItem {
   return {
     title: track.name,
-    artist: track.artists.map((artist) => artist.name).filter(Boolean).join(", ") || undefined,
+    artist:
+      track.artists
+        .map((artist) => artist.name)
+        .join(", ")
+        .slice(0, 300) || undefined,
     album: track.albums[0]?.name,
-    timestamp: stream.endTime,
+    artwork: track.albums[0]?.image ?? undefined,
+    trackUrl: `https://stats.fm/track/${track.id}`,
     durationSeconds:
-      track.durationMs === undefined ? undefined : Math.floor(track.durationMs / 1000),
-    totalCount,
+      track.durationMs === undefined
+        ? undefined
+        : Math.floor(track.durationMs / 1000),
     statsfm: {
       track: track.id,
-      artist: track.artists[0]?.id,
+      artist: track.artists.length === 1 ? track.artists[0]?.id : undefined,
       album: track.albums[0]?.id,
     },
   };
 }
 
-const statsFmStats = z.object({ count: count.optional() });
+const statsFmStats = z.union([
+  z.object({ items: z.object({ count }) }).transform(({ items }) => items),
+  z.object({ item: z.object({ count }) }).transform(({ item }) => item),
+  z.object({ count }),
+]);
 
 const rankedCount = z
   .union([count, z.null()])
@@ -763,7 +881,11 @@ const statsFmRankedTrack = z
   })
   .transform((row) => ({
     title: row.track.name,
-    artist: row.track.artists.map((artist) => artist.name).filter(Boolean).join(", ") || undefined,
+    artist:
+      row.track.artists
+        .map((artist) => artist.name)
+        .filter(Boolean)
+        .join(", ") || undefined,
     album: row.track.albums[0]?.name,
     count: row.streams,
     durationSeconds:
@@ -782,7 +904,7 @@ const statsFmRankedArtist = z
     position: count,
     streams: rankedCount,
     playedMs: count.optional(),
-    artist: z.object({ id: statsFmId, name: text }),
+    artist: z.object({ id: statsFmResponseId, name: text }),
   })
   .transform((row) => ({
     title: row.artist.name,
@@ -795,7 +917,7 @@ const statsFmRankedAlbum = z
     position: count,
     streams: rankedCount,
     playedMs: count.optional(),
-    album: z.object({ id: statsFmId, name: text }),
+    album: z.object({ id: statsFmResponseId, name: text }),
   })
   .transform((row) => ({
     title: row.album.name,
@@ -819,27 +941,19 @@ async function statsFm(
   const user = encodeURIComponent(account);
   const basePath = `/users/${user}`;
 
-  if (operation.operation === "validate") {
-    const data = await get(`${basePath}/streams/recent`, { limit: "1" });
-    const streams = read(
-      z.object({ items: z.array(statsFmStream) }),
-      data,
-    ).items;
-    return { items: streams.map((stream) => statsFmTrackItem(stream)) };
-  }
-
-  const stats = await optionalMetadata(
-    get(`${basePath}/streams/stats`, { range: "lifetime" }),
-    statsFmStats,
-  );
-  const totalCount = stats?.count;
-
   if (operation.operation === "now") {
     const data = await get(`${basePath}/streams/current`, undefined, true);
-    if (data === null) return { items: [] };
-    const stream = read(statsFmStream, data);
-    if (!stream.track) return { items: [] };
-    return { items: [statsFmTrackItem(stream, totalCount)] };
+    const current = data === null ? undefined : read(statsFmCurrent, data).item;
+    if (current?.track && current.isPlaying !== false)
+      return {
+        items: [
+          {
+            ...statsFmTrackItem(current.track),
+            playing: true,
+            timestamp: current.date,
+          },
+        ],
+      };
   }
 
   if (operation.operation === "top") {
@@ -856,16 +970,15 @@ async function statsFm(
   }
 
   const limit = operation.operation === "recent" ? RECENT : 1;
-  const data = await get(`${basePath}/streams/recent`, { limit: String(limit) });
-  const streams = read(
-    z.object({ items: z.array(statsFmStream) }),
-    data,
-  ).items;
+  const data = await get(`${basePath}/streams/recent`, {
+    limit: String(limit),
+  });
+  const streams = read(z.object({ items: z.array(statsFmStream) }), data).items;
   return {
-    items: streams.map((stream) => statsFmTrackItem(stream, totalCount)).slice(
-      0,
-      limit,
-    ),
+    items: streams.slice(0, limit).map(({ track, endTime }) => ({
+      ...statsFmTrackItem(track),
+      timestamp: endTime,
+    })),
   };
 }
 
@@ -887,19 +1000,25 @@ async function statsFmDetails(
       : undefined,
     fields.has("artist.plays") && statsfm?.artist
       ? optionalMetadata(
-          get(`${basePath}/streams/artists/${statsfm.artist}/stats`),
+          get(`${basePath}/streams/artists/${statsfm.artist}/stats`, {
+            range: "lifetime",
+          }),
           statsFmStats,
         )
       : undefined,
     fields.has("album.plays") && statsfm?.album
       ? optionalMetadata(
-          get(`${basePath}/streams/albums/${statsfm.album}/stats`),
+          get(`${basePath}/streams/albums/${statsfm.album}/stats`, {
+            range: "lifetime",
+          }),
           statsFmStats,
         )
       : undefined,
     fields.has("track.plays") && statsfm?.track
       ? optionalMetadata(
-          get(`${basePath}/streams/tracks/${statsfm.track}/stats`),
+          get(`${basePath}/streams/tracks/${statsfm.track}/stats`, {
+            range: "lifetime",
+          }),
           statsFmStats,
         )
       : undefined,
@@ -918,12 +1037,18 @@ const lastFmArtist = z.union([
   z.object({ "#text": shortText }).transform((artist) => artist["#text"]),
   z.object({ name: shortText }).transform((artist) => artist.name),
 ]);
-const lastFmUrl = z
-  .string()
-  .max(2048)
-  .regex(/^https:\/\/www\.last\.fm\/music\/[^\s<>]+$/i)
-  .optional()
-  .catch(undefined);
+function audioTrackUrl(value: string | undefined, base: string) {
+  if (!value || value.length > 2048 || /[\s<>]/.test(value)) return;
+  const url = URL.parse(value);
+  if (!url || url.username || url.password || url.protocol !== "https:") return;
+  if (base === "https://ws.audioscrobbler.com")
+    return url.origin === "https://www.last.fm" &&
+      url.pathname.startsWith("/music/")
+      ? value
+      : undefined;
+  if (url.origin === new URL(base).origin && url.pathname !== "/") return value;
+}
+
 const lastFmImages = z.array(z.object({ "#text": z.string() })).optional();
 
 function lastFmCover(images: z.infer<typeof lastFmImages>) {
@@ -938,7 +1063,7 @@ const lastFmTrack = z
   .object({
     name: text,
     mbid: recordingMbid,
-    url: lastFmUrl,
+    url: z.string().optional().catch(undefined),
     artist: lastFmArtist.optional(),
     album: lastFmArtist.optional(),
     date: z.object({ uts: unix }).optional(),
@@ -977,11 +1102,12 @@ function audioList<T extends z.ZodType>(schema: T) {
     );
 }
 
-async function lastFmSummary(
+async function audioscrobblerDetails(
   item: MusicItem,
   account: string,
   fields: Set<MusicExtra>,
   get: ProviderGet,
+  base: string,
 ): Promise<MusicItem> {
   const metadata = (method: string, query: Record<string, string> = {}) =>
     get("/2.0/", { method, format: "json", ...query });
@@ -1009,7 +1135,7 @@ async function lastFmSummary(
                 })
                 .optional()
                 .catch(undefined),
-              url: lastFmUrl,
+              url: z.string().optional().catch(undefined),
               mbid: recordingMbid,
               userplaycount: count.optional().catch(undefined),
               duration: count.optional().catch(undefined),
@@ -1061,7 +1187,7 @@ async function lastFmSummary(
     albumCount: albumDetails?.album.userplaycount,
     totalCount: user?.user.playcount,
     artwork: lastFmCover(track?.track.album?.image),
-    trackUrl: track?.track.url,
+    trackUrl: audioTrackUrl(track?.track.url, base),
     recordingMbid: track?.track.mbid,
     durationSeconds: milliseconds
       ? Math.floor(milliseconds / 1000)
@@ -1074,6 +1200,7 @@ async function audioscrobbler(
   account: string,
   operation: MusicOperation,
   name: string,
+  base: string,
 ): Promise<MusicResult> {
   const call = async (method: string, query: Record<string, string>) => {
     const data = await get("/2.0/", {
@@ -1122,12 +1249,16 @@ async function audioscrobbler(
     }),
     data,
   ).recenttracks;
-  const completed = recent(payload.track.filter((item) => !item.playing));
+  const tracks = payload.track.map((item) => ({
+    ...item,
+    trackUrl: audioTrackUrl(item.trackUrl, base),
+  }));
+  const completed = recent(tracks.filter((item) => !item.playing));
   if (operation.operation === "recent") return { items: completed };
   const item =
     operation.operation === "validate"
       ? completed[0]
-      : (payload.track.find((item) => item.playing) ?? completed[0]);
+      : (tracks.find((item) => item.playing) ?? completed[0]);
   return {
     account: payload["@attr"]?.user ?? account,
     items: item ? [item] : [],

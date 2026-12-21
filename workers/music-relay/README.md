@@ -1,6 +1,6 @@
 # Music relay
 
-Samy uses this Worker for self-hosted ListenBrainz-compatible, GNU FM, Koito, and Maloja servers. Official ListenBrainz, Last.fm, and Libre.fm requests go directly from Samy. The Worker accepts authenticated music operations and makes read-only requests to the selected provider.
+Samy uses this Worker for self-hosted ListenBrainz-compatible, GNU FM, Koito, and Maloja servers. Official ListenBrainz, Last.fm, Libre.fm, and stats.fm requests go directly from Samy. The Worker accepts authenticated music operations and makes read-only requests to the selected provider.
 
 For Koito cover art, the Worker issues HTTPS links for the image paths returned by the instance. Links expire after 30 days and work without browser or Discord credentials. The Worker serves the cover without exposing the instance address in the link.
 

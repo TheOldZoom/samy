@@ -8,7 +8,9 @@ import {
   type InteractionReplyOptions,
 } from "discord.js";
 import Command, { Subcommand } from "@/classes/Command";
+import type Client from "@/classes/Client";
 import type { Interaction } from "@/classes/Interaction";
+import { Container, Text, v2 } from "@/utils/ui/components";
 import {
   MusicError,
   isSelfHosted,
@@ -61,6 +63,7 @@ function listRow(item: MusicItem, index: number) {
 }
 
 async function musicReply(
+  client: Client,
   interaction: Interaction<ChatInputCommandInteraction>,
   request: MusicOperation,
 ) {
@@ -73,8 +76,13 @@ async function musicReply(
       interaction.getOptionValue("user", Option.User) ?? interaction.user.id;
     const self = target === interaction.user.id;
     const profile = await readMusicProfile(target);
-    if (!self && (!profile?.provider || !profile.share))
+    if (!self && (!profile?.provider || !profile.share)) {
+      client.logger.info(
+        { user: interaction.user.id, target },
+        "music profile not shared",
+      );
       throw new MusicError(404, "This user hasn’t shared a music profile.");
+    }
     if (!profile?.provider)
       throw new MusicError(
         404,
@@ -126,7 +134,11 @@ async function musicReply(
         request.operation === "top"
           ? `Top ${request.ranking} · All time`
           : "Recent listens";
-      const description = items.map(listRow).join("\n");
+      const description = (
+        request.operation === "recent" ? items.slice(0, 5) : items
+      )
+        .map(listRow)
+        .join("\n");
       data = {
         embeds: [
           {
@@ -138,9 +150,24 @@ async function musicReply(
         content: self ? undefined : `<@${target}>`,
       };
     }
+    client.logger.info(
+      {
+        user: interaction.user.id,
+        provider: connection.provider,
+        operation: request.operation,
+      },
+      "music reply sent",
+    );
   } catch (error) {
+    client.logger.warn(
+      {
+        user: interaction.user.id,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      "music reply failed",
+    );
     await interaction.reply({
-      content: message(error),
+      ...v2(new Container().text(Text(message(error)))),
       ephemeral,
       allowedMentions: noMentions,
     });
@@ -181,6 +208,7 @@ function field(
 }
 
 export async function submitMusicLink(
+  client: Client,
   interaction: Interaction,
   provider: string | undefined,
 ) {
@@ -198,13 +226,28 @@ export async function submitMusicLink(
       key: fieldValue("key"),
     });
     const kind = providerSchema.parse(linked.provider);
+    client.logger.info(
+      { user: interaction.user.id, provider: linked.provider },
+      "music account linked",
+    );
     await interaction.reply({
-      content: `Connected to **${providers[kind]}**. Try \`/fm\`.`,
+      ...v2(
+        new Container().text(
+          Text(`Connected to **${providers[kind]}**. Try \`/fm\`.`),
+        ),
+      ),
       allowedMentions: noMentions,
     });
   } catch (error) {
+    client.logger.warn(
+      {
+        user: interaction.user.id,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      "music link failed",
+    );
     await interaction.reply({
-      content: message(error),
+      ...v2(new Container().text(Text(message(error)))),
       allowedMentions: noMentions,
     });
   }
@@ -217,7 +260,8 @@ export const fmCommand = new Command({
   everywhere: true,
   ephemeral: true,
   options: [userOption],
-  execute: (_, interaction) => musicReply(interaction, { operation: "now" }),
+  execute: (client, interaction) =>
+    musicReply(client, interaction, { operation: "now" }),
 });
 
 export const scrobbleCommand = new Command({
@@ -231,8 +275,8 @@ export const scrobbleCommand = new Command({
       description: "Show five recent listens",
       ephemeral: true,
       options: [userOption],
-      execute: (_, interaction) =>
-        musicReply(interaction, { operation: "recent" }),
+      execute: (client, interaction) =>
+        musicReply(client, interaction, { operation: "recent" }),
     }),
     new Subcommand({
       name: "top",
@@ -251,12 +295,15 @@ export const scrobbleCommand = new Command({
         },
         userOption,
       ],
-      async execute(_, interaction) {
+      async execute(client, interaction) {
         const type = rankingSchema.safeParse(
           interaction.getOptionValue("type", Option.String),
         );
         if (!type.success) return;
-        await musicReply(interaction, { operation: "top", ranking: type.data });
+        await musicReply(client, interaction, {
+          operation: "top",
+          ranking: type.data,
+        });
       },
     }),
     new Subcommand({
@@ -287,17 +334,21 @@ export const scrobbleCommand = new Command({
               "account",
               "Username",
               100,
-              ["lastfm", "librefm", "custom-librefm", "statsfm"].includes(selected),
+              ["lastfm", "librefm", "custom-librefm", "statsfm"].includes(
+                selected,
+              ),
             ),
           );
-        components.push(
-          field(
-            "key",
-            selected === "lastfm" ? "Last.fm API key" : "API token",
-            512,
-            selected === "lastfm",
-          ),
-        );
+        const keyRequired = selected === "lastfm";
+        if (selected !== "statsfm" && selected !== "librefm")
+          components.push(
+            field(
+              "key",
+              keyRequired ? "Last.fm API key" : "API token (optional)",
+              512,
+              keyRequired,
+            ),
+          );
         await interaction.showModal({
           custom_id: `music:link:${selected}`,
           title: `Connect ${providers[selected]}`,
@@ -308,15 +359,31 @@ export const scrobbleCommand = new Command({
     new Subcommand({
       name: "unlink",
       description: "Disconnect your listening account",
-      async execute(_, interaction) {
+      async execute(client, interaction) {
         try {
           await unlinkMusic(interaction.user.id);
+          client.logger.info(
+            { user: interaction.user.id },
+            "music account unlinked",
+          );
           await interaction.reply({
-            content: "Music account disconnected.",
+            ...v2(new Container().text(Text("Music account disconnected."))),
             ephemeral: true,
+            allowedMentions: noMentions,
           });
         } catch (error) {
-          await interaction.reply({ content: message(error), ephemeral: true });
+          client.logger.warn(
+            {
+              user: interaction.user.id,
+              error: error instanceof Error ? error.message : String(error),
+            },
+            "music unlink failed",
+          );
+          await interaction.reply({
+            ...v2(new Container().text(Text(message(error)))),
+            ephemeral: true,
+            allowedMentions: noMentions,
+          });
         }
       },
     }),
@@ -331,33 +398,62 @@ export const scrobbleCommand = new Command({
           required: true,
         },
       ],
-      async execute(_, interaction) {
+      async execute(client, interaction) {
         try {
           const share =
             interaction.getOptionValue("enabled", Option.Boolean) === true;
           await updateMusicPreferences(interaction.user.id, { share });
+          client.logger.info(
+            { user: interaction.user.id, share },
+            "music share preference updated",
+          );
           await interaction.reply({
-            content: share
-              ? "Other users can now look up your listening profile."
-              : "Other users can no longer look up your listening profile.",
+            ...v2(
+              new Container().text(
+                Text(
+                  share
+                    ? "Other users can now look up your listening profile."
+                    : "Other users can no longer look up your listening profile.",
+                ),
+              ),
+            ),
             ephemeral: true,
+            allowedMentions: noMentions,
           });
         } catch (error) {
-          await interaction.reply({ content: message(error), ephemeral: true });
+          client.logger.warn(
+            {
+              user: interaction.user.id,
+              error: error instanceof Error ? error.message : String(error),
+            },
+            "music share failed",
+          );
+          await interaction.reply({
+            ...v2(new Container().text(Text(message(error)))),
+            ephemeral: true,
+            allowedMentions: noMentions,
+          });
         }
       },
     }),
     new Subcommand({
       name: "settings",
       description: "Open your music settings and embed editor",
-      async execute(_, interaction) {
+      async execute(client, interaction) {
         const url = new URL(
           "/dashboard/settings?tab=music",
           process.env.WEBSITE_URL || "https://samy.zoomhub.xyz",
         );
+        client.logger.info(
+          { user: interaction.user.id },
+          "music settings opened",
+        );
         await interaction.reply({
-          content: `[Open music settings](${url.href})`,
+          ...v2(
+            new Container().text(Text(`[Open music settings](${url.href})`)),
+          ),
           ephemeral: true,
+          allowedMentions: noMentions,
         });
       },
     }),

@@ -32,7 +32,7 @@ const preview = z.object({
   playing: z.boolean().default(false),
   provider: providerSchema.default("listenbrainz"),
   track: musicItem.nullish(),
-  account: z.string().max(100).optional(),
+  account: z.string().max(100).nullish(),
   listener: z
     .object({
       name: z.string().max(100).optional(),
@@ -84,7 +84,7 @@ export async function musicRoute(
           const profile = await readMusicProfile(userId);
           if (
             profile?.provider === provider &&
-            (profile.account ?? undefined) === input.data.account
+            (profile.account ?? "") === (input.data.account ?? "")
           )
             track = await enrichPlayback(
               loadConnection(profile),
@@ -96,7 +96,7 @@ export async function musicRoute(
       return okay(
         previewMusicTemplate(script, input.data.playing, provider, track, {
           ...input.data.listener,
-          account: input.data.account,
+          account: input.data.account ?? undefined,
           id: userId,
         }),
       );

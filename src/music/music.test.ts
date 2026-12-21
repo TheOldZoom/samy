@@ -5,6 +5,7 @@ import { readProvider as providerRead } from "./providers";
 import {
   connectionInput,
   isSelfHosted,
+  MUSIC_RECENT_LIMIT,
   musicResult,
   normalizeBase,
   type Connection,
@@ -239,7 +240,12 @@ describe("music relay", () => {
         recenttracks: { track: { name: "Live tune", date: { uts: "100" } } },
       }),
       json({
-        data: { items: [{ title: "Self-hosted tune", timestamp: 100 }] },
+        data: {
+          items: Array.from({ length: MUSIC_RECENT_LIMIT }, (_, index) => ({
+            title: "Self-hosted tune",
+            timestamp: 100 - index,
+          })),
+        },
       }),
     );
     const saved = {
@@ -257,10 +263,11 @@ describe("music relay", () => {
       expect(
         new Headers(provider.calls[0]?.init?.headers).has("X-Forwarded-For"),
       ).toBe(false);
-      expect(
-        (await musicRequest(account("custom-librefm"), { operation: "recent" }))
-          .items[0]?.title,
-      ).toBe("Self-hosted tune");
+      const { items } = await musicRequest(account("custom-librefm"), {
+        operation: "recent",
+      });
+      expect(items).toHaveLength(MUSIC_RECENT_LIMIT);
+      expect(items[0]?.title).toBe("Self-hosted tune");
       expect(provider.calls[1]?.url.href).toBe(
         "https://relay.example.com/v1/music",
       );
@@ -295,6 +302,193 @@ describe("music relay", () => {
 });
 
 describe("provider reads", () => {
+  const providerPlayback = {
+    lastfm: [
+      {
+        recenttracks: {
+          track: {
+            name: track.title,
+            artist: track.artist,
+            album: track.album,
+            date: { uts: "100" },
+          },
+        },
+      },
+    ],
+    librefm: [
+      {
+        recenttracks: {
+          track: {
+            name: track.title,
+            artist: track.artist,
+            album: track.album,
+            date: { uts: "100" },
+            url: "https://libre.fm/artist/Massive+Attack/track/Teardrop",
+          },
+        },
+      },
+    ],
+    "custom-librefm": [
+      {
+        recenttracks: {
+          track: {
+            name: track.title,
+            artist: track.artist,
+            album: track.album,
+            date: { uts: "100" },
+          },
+        },
+      },
+    ],
+    listenbrainz: [
+      { payload: { listens: [] } },
+      {
+        payload: {
+          listens: [
+            {
+              listened_at: 100,
+              track_metadata: {
+                track_name: track.title,
+                artist_name: track.artist,
+                release_name: track.album,
+              },
+            },
+          ],
+        },
+      },
+    ],
+    "custom-listenbrainz": [
+      { payload: { listens: [] } },
+      {
+        payload: {
+          listens: [
+            {
+              listened_at: 100,
+              track_metadata: {
+                track_name: track.title,
+                artist_name: track.artist,
+                release_name: track.album,
+              },
+            },
+          ],
+        },
+      },
+    ],
+    koito: [
+      { currently_playing: false },
+      {
+        items: [
+          {
+            time: "1970-01-01T00:01:40Z",
+            track: { title: track.title, artists: [{ name: track.artist }] },
+          },
+        ],
+      },
+    ],
+    maloja: [
+      {
+        status: "ok",
+        list: [
+          {
+            time: 100,
+            track: {
+              title: track.title,
+              artists: [track.artist],
+              album: track.album,
+            },
+          },
+        ],
+      },
+    ],
+    statsfm: [
+      { item: null },
+      {
+        items: [
+          {
+            endTime: "1970-01-01T00:01:40Z",
+            track: {
+              id: 8,
+              name: track.title,
+              artists: [{ id: 5, name: track.artist }],
+              albums: [
+                {
+                  id: 6,
+                  name: track.album,
+                  image: "https://i.scdn.co/image/cover",
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  } satisfies Record<Provider, unknown[]>;
+
+  for (const [provider, responses] of Object.entries(providerPlayback)) {
+    test(`${provider} renders its latest listen and timestamp variables`, async () => {
+      const kind = provider as Provider;
+      const upstream = temporarilyFetch(...responses.map(json));
+      try {
+        const result = musicResult.parse(
+          await readProvider(account(kind), { operation: "now" }),
+        );
+        const item = result.items[0]!;
+        expect(item).toMatchObject({
+          title: track.title,
+          artist: track.artist,
+          timestamp: 100,
+        });
+        expect(
+          playbackMessage(
+            "{track} · {artist} · {album} · {status} · {time.full}",
+            item,
+            kind,
+          ).content,
+        ).toBe(
+          `Teardrop · Massive Attack · ${kind === "koito" ? "Unknown album" : "Mezzanine"} · Last played · <t:100:F>`,
+        );
+        expect(upstream.calls).toHaveLength(responses.length);
+        if (kind === "librefm")
+          expect(item.trackUrl).toContain("https://libre.fm/");
+        if (kind === "statsfm") {
+          expect(item.artwork).toBe("https://i.scdn.co/image/cover");
+          expect(item.trackUrl).toBe("https://stats.fm/track/8");
+        }
+      } finally {
+        upstream.restore();
+      }
+    });
+  }
+
+  test("uses personal totals from GNU FM and Maloja without treating global plays as personal", async () => {
+    const upstream = temporarilyFetch(
+      json({ user: { playcount: "123" } }),
+      json({ track: { playcount: "999" } }),
+      json({ status: "ok", amount: 45 }),
+    );
+    try {
+      const libre = await enrichPlayback(account("librefm"), track, [
+        "listener.plays",
+      ]);
+      const gnu = await readProvider(account("custom-librefm"), {
+        operation: "details",
+        track,
+        fields: ["track.plays"],
+      });
+      const maloja = await readProvider(account("maloja"), {
+        operation: "details",
+        track,
+        fields: ["listener.plays"],
+      });
+      expect(libre.totalCount).toBe(123);
+      expect(gnu.items[0]?.count).toBeUndefined();
+      expect(maloja.items[0]?.totalCount).toBe(45);
+      expect(upstream.calls[2]?.url.pathname).toBe("/apis/mlj_1/numscrobbles");
+    } finally {
+      upstream.restore();
+    }
+  });
+
   test("Last.fm uses the user's API key and its active track flag", async () => {
     const provider = temporarilyFetch(
       json({
@@ -439,6 +633,83 @@ describe("provider reads", () => {
         "/apis/web/v1/track/8",
         "/apis/web/v1/artist/5",
         "/apis/web/v1/album/6",
+      ]);
+    } finally {
+      provider.restore();
+    }
+  });
+
+  test("stats.fm enriches current stream with artist, album, track, and listener play counts", async () => {
+    const provider = temporarilyFetch(
+      json({
+        item: {
+          date: "2026-12-21T18:56:29.714Z",
+          isPlaying: true,
+          progressMs: 113172,
+          track: {
+            id: 368809515,
+            name: track.title,
+            artists: [{ id: 28330499, name: track.artist }],
+            albums: [{ id: 70575513, name: track.album }],
+            durationMs: 227547,
+          },
+        },
+      }),
+      json({ items: { count: 20809 } }),
+      json({ items: { count: 69 } }),
+      json({ item: { count: 23 } }),
+      json({ items: { count: 12 } }),
+    );
+    try {
+      const connection = account("statsfm");
+      const playback = (
+        await readProvider(connection, {
+          operation: "now",
+        })
+      ).items[0]!;
+      expect(playback).toMatchObject({
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        playing: true,
+        durationSeconds: 227,
+        statsfm: {
+          track: "368809515",
+          artist: "28330499",
+          album: "70575513",
+        },
+      });
+      const enriched = await enrichPlayback(connection, playback, [
+        "artist.plays",
+        "album.plays",
+        "track.plays",
+        "listener.plays",
+      ]);
+      expect(enriched).toMatchObject({
+        title: track.title,
+        count: 12,
+        artistCount: 69,
+        albumCount: 23,
+        totalCount: 20809,
+      });
+      expect(
+        playbackMessage(
+          "{track} · {artist.plays} · {album.plays} · {track.plays} · {listener.plays}",
+          enriched,
+          "statsfm",
+        ).content,
+      ).toBe("Teardrop · 69 · 23 · 12 · 20,809");
+      expect(
+        provider.calls
+          .slice(1)
+          .every(({ url }) => url.searchParams.get("range") === "lifetime"),
+      ).toBe(true);
+      expect(provider.calls.map(({ url }) => url.pathname)).toEqual([
+        "/api/v1/users/tester/streams/current",
+        "/api/v1/users/tester/streams/stats",
+        "/api/v1/users/tester/streams/artists/28330499/stats",
+        "/api/v1/users/tester/streams/albums/70575513/stats",
+        "/api/v1/users/tester/streams/tracks/368809515/stats",
       ]);
     } finally {
       provider.restore();

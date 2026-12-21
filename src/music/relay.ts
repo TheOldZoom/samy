@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   boundedJson,
   isSelfHosted,
+  isGnuFm,
   MusicError,
   musicResult,
   providerTimeoutMs,
@@ -46,9 +47,16 @@ export function missingExtras(
     const supported =
       provider === "koito" ||
       provider === "lastfm" ||
-      provider === "statsfm" ||
+      isGnuFm(provider) ||
+      (provider === "statsfm" &&
+        (field === "listener.plays" ||
+          (field === "track.plays" && item.statsfm?.track) ||
+          (field === "artist.plays" && item.statsfm?.artist) ||
+          (field === "album.plays" && item.statsfm?.album))) ||
       (field === "listener.plays" &&
-        (provider === "listenbrainz" || provider === "custom-listenbrainz"));
+        (provider === "listenbrainz" ||
+          provider === "custom-listenbrainz" ||
+          provider === "maloja"));
     return (
       supported &&
       extraProperties[field].every((key) => item[key] === undefined)
@@ -63,19 +71,19 @@ export async function enrichPlayback(
 ): Promise<MusicItem> {
   const fields = missingExtras(connection.provider, item, requested);
   if (!fields.length) return item;
-  const { title, artist, album, koito } = item;
+  const { title, artist, album, koito, statsfm } = item;
   try {
     const {
       items: [details],
     } = await musicRequest(connection, {
       operation: "details",
       fields,
-      track: { title, artist, album, koito },
+      track: { title, artist, album, koito, statsfm },
     });
     if (!details) return item;
     const values = fields
       .flatMap((field) => extraProperties[field])
-      .filter((key) => details[key] !== undefined)
+      .filter((key) => item[key] === undefined && details[key] !== undefined)
       .map((key) => [key, details[key]]);
     return { ...item, ...Object.fromEntries(values) };
   } catch (error) {

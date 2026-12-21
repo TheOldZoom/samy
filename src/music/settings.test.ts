@@ -186,10 +186,23 @@ describe.skipIf(!database || database !== process.env.DATABASE_URL)(
           defer: async () => {},
           reply,
         } as unknown as Interaction<ChatInputCommandInteraction>;
-        await fmCommand.execute?.({} as Client, interaction);
+        await fmCommand.execute?.(
+          {
+            logger: { info: mock(() => {}), warn: mock(() => {}) },
+          } as unknown as Client,
+          interaction,
+        );
         expect(reply).toHaveBeenCalledWith(
           expect.objectContaining({
-            content: "This user hasn’t shared a music profile.",
+            components: [
+              expect.objectContaining({
+                components: [
+                  expect.objectContaining({
+                    content: "This user hasn’t shared a music profile.",
+                  }),
+                ],
+              }),
+            ],
           }),
         );
         expect(upstream).toHaveBeenCalledTimes(3);

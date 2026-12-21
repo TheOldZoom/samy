@@ -33,7 +33,7 @@ Last played · {time.full}
 
 `{time}` and `{time.full}` use Discord’s native timestamps: `<t:unix:R>` for relative time and `<t:unix:F>` for the full date and time, shown in each viewer’s timezone. You can also write Discord timestamp markup directly with `{timestamp}` in Unix seconds, such as `<t:{timestamp}:R>`. For a Components V2 section, enter `{artwork}` in **Thumbnail URL** for the track’s cover or paste a direct HTTPS image link. Koito covers use links served by the music Worker. The text stays visible when the provider omits a cover. Other members can look up your music profile after you enable sharing in Account settings or run `/scrobble share enabled:true`.
 
-The default card shows scrobble counts when the provider supplies them. Use `{artist.plays}`, `{album.plays}`, `{track.plays}`, and `{listener.plays}` to place individual counts in your own message. Samy looks up optional metadata only when a variable in the active template needs it.
+The default card shows available scrobble counts. Last.fm, Koito, and stats.fm can supply track, artist, album, and listener totals. ListenBrainz and Maloja provide the listener total. Libre.fm and compatible GNU FM servers provide the listener total and may expose additional per-user counts. Use `{artist.plays}`, `{album.plays}`, `{track.plays}`, and `{listener.plays}` to place individual counts in your own message. Samy looks up optional metadata only when a variable in the active template needs it.
 
 ## Configure your Samy deployment
 
@@ -45,7 +45,7 @@ The default card shows scrobble counts when the provider supplies them. Use `{ar
    ```
 
 2. Set `MUSIC_ENCRYPTION_KEY` to 32 random bytes encoded as 64 hexadecimal characters. Generate one with `openssl rand -hex 32` and keep it stable so Samy can read saved provider keys and tokens.
-3. For self-hosted providers, deploy the [music relay Worker](../workers/music-relay/README.md). Set `MUSIC_RELAY_URL` to its HTTPS origin and use the same `MUSIC_RELAY_SECRET` in Samy and Cloudflare. Hosted Libre.fm, Last.fm, and ListenBrainz use direct requests and work without the Worker.
+3. For self-hosted providers, deploy the [music relay Worker](../workers/music-relay/README.md). Set `MUSIC_RELAY_URL` to its HTTPS origin and use the same `MUSIC_RELAY_SECRET` in Samy and Cloudflare. Hosted Libre.fm, Last.fm, ListenBrainz, and stats.fm use direct requests and work without the Worker.
 4. To enable website settings, configure the same private API secret as `WEBSITE_API_SECRET` on the bot and `BOT_API_SECRET` on the website. Then start or redeploy the bot and site.
 
 If the Music page returns HTTP 503 after an update, run `bunx prisma migrate status --config prisma7.config.ts` against the database your bot uses and apply any pending migrations. If linking says the account has no completed listens, check whether the track is visible in the connected provider’s history.
