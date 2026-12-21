@@ -712,18 +712,21 @@ async function maloja(
   };
 }
 
-const statsFmTime = (value: number) => (value > 1e11 ? Math.floor(value / 1000) : value);
+const statsFmId = z.union([z.string(), z.number()]).transform(String);
 
 const statsFmTrack = z.object({
-  id: z.string(),
+  id: statsFmId,
   name: text,
-  artists: z.array(z.object({ id: z.string(), name: text })).default([]),
-  albums: z.array(z.object({ id: z.string(), name: text })).default([]),
+  artists: z.array(z.object({ id: statsFmId, name: text })).default([]),
+  albums: z.array(z.object({ id: statsFmId, name: text })).default([]),
   durationMs: count.optional().catch(undefined),
 });
 
 const statsFmStream = z.object({
-  playedAt: z.union([z.number(), z.string().regex(/^\d+$/)]).transform(Number),
+  endTime: z
+    .string()
+    .transform((value) => Math.floor(Date.parse(value) / 1000))
+    .pipe(z.number().int().nonnegative().max(253402300799)),
   track: statsFmTrack,
 });
 
@@ -733,7 +736,7 @@ function statsFmTrackItem(stream: z.infer<typeof statsFmStream>, totalCount?: nu
     title: track.name,
     artist: track.artists.map((artist) => artist.name).filter(Boolean).join(", ") || undefined,
     album: track.albums[0]?.name,
-    timestamp: statsFmTime(stream.playedAt),
+    timestamp: stream.endTime,
     durationSeconds:
       track.durationMs === undefined ? undefined : Math.floor(track.durationMs / 1000),
     totalCount,
@@ -779,7 +782,7 @@ const statsFmRankedArtist = z
     position: count,
     streams: rankedCount,
     playedMs: count.optional(),
-    artist: z.object({ id: z.string(), name: text }),
+    artist: z.object({ id: statsFmId, name: text }),
   })
   .transform((row) => ({
     title: row.artist.name,
@@ -792,7 +795,7 @@ const statsFmRankedAlbum = z
     position: count,
     streams: rankedCount,
     playedMs: count.optional(),
-    album: z.object({ id: z.string(), name: text }),
+    album: z.object({ id: statsFmId, name: text }),
   })
   .transform((row) => ({
     title: row.album.name,
