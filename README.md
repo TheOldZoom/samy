@@ -60,25 +60,7 @@ Samy is built with:
 
 Use `/` in Discord to browse Samy's commands.
 
-Use `/config` in a server to open its dashboard. The command requires Manage Server.
-
-Use `/fm` to share what you’re playing or last listened to. Use `/scrobble` for recent listens, top lists, and connection setup. The [music setup guide](docs/music.md) covers connecting a provider, customizing your messages, and deploying the relay for self-hosted providers.
-
 For the full command list, visit the [Samy command documentation](https://samy.zoomhub.xyz/commands).
-
-Administrators can grant Samy moderation access in **Dashboard → Moderation → Moderator Roles**. Save the roles, then select **Sync Discord commands** to update visibility in Discord.
-
-For self-hosted deployments, apply the database migrations before rolling out the bot and dashboard. Discord sign-in requests the command permissions needed for sync. Existing sessions may need to sign in again. [Discord command permissions](https://docs.discord.com/developers/interactions/application-commands#permissions)
-
-Server administrators can enable `/confess` in the dashboard under **Community → Confessions**. In approval mode, Samy sends notices to the selected review channel. Members with access to that channel can open a private review if they have **Manage Messages** there or a configured **Moderator Role**. Samy uses the configured `WEBSITE_API_SECRET` to track cooldowns without storing author IDs.
-
-Enable **Automatically create threads** to start a discussion under each published confession. Give Samy **Create Public Threads** in the channel where it posts confessions.
-
-New confession posts include a **Submit anonymously** button that opens the same form as `/confess`.
-
-To enable **Report Message**, open **Moderation → Reports** in the dashboard. Pick an existing channel or create a private `#reports` channel, then enable reporting and save. Members can report messages and confessions from the Discord message menu. Moderators review, dismiss, and remove reported messages in Discord.
-
-The public website API, opt-in server showcase, and deployment settings are documented in [docs/website-api.md](docs/website-api.md).
 
 For information about building embeds and Components V2 messages, see the [scripting guide](docs/scripting.md).
 
