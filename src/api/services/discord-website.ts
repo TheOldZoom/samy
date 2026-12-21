@@ -129,6 +129,46 @@ export async function exchangeDiscordCode(
   };
 }
 
+export async function verifyDiscordCommandSession(
+  accessToken: string,
+  applicationId: string,
+  userId: string,
+) {
+  const signIn = "Sign in again to grant Discord command permissions";
+  if (!accessToken || accessToken.length > 8192) return fail(401, signIn);
+  const response = await fetch(`${discordApi}/oauth2/@me`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+    signal: AbortSignal.timeout(7_000),
+  });
+  if (response.status === 401 || response.status === 403)
+    return fail(401, signIn);
+  if (!response.ok)
+    return fail(
+      503,
+      "Discord could not verify your session. Try again shortly",
+    );
+  const authorization = (await response.json()) as {
+    application?: { id?: string };
+    user?: { id?: string };
+    scopes?: unknown;
+  };
+  if (
+    authorization.application?.id !== applicationId ||
+    authorization.user?.id !== userId
+  )
+    return fail(
+      403,
+      "The Discord authorization does not match this dashboard session",
+    );
+  if (
+    !Array.isArray(authorization.scopes) ||
+    !authorization.scopes.includes("applications.commands.permissions.update")
+  )
+    return fail(401, signIn);
+  return null;
+}
+
 export type DiscordIdentity = {
   id: string;
   username: string;

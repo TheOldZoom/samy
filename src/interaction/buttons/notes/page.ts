@@ -1,4 +1,3 @@
-import { PermissionFlagsBits } from "discord.js";
 import InteractionHandler from "@/interaction/Handler";
 import { response } from "@/utils/moderation";
 import { renderNotesList } from "@/utils/moderationLists";
@@ -17,14 +16,6 @@ export default new InteractionHandler({
           "Only the moderator who opened this list can use these buttons.",
           true,
         ),
-      );
-      return;
-    }
-    if (
-      !interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)
-    ) {
-      await interaction.reply(
-        response("You no longer have permission to view notes.", true),
       );
       return;
     }

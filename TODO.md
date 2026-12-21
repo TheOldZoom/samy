@@ -51,6 +51,7 @@
   - [x] `mock` Generate mock text
   - [x] `ascii` Convert text to ASCII
 - [x] `/invites` View invite stats and the invite leaderboard
+- [x] `/invoke` Configure and test custom moderation responses and DMs
 - [x] `/urban` Search Urban Dictionary
 - [x] `/builder` Build a message
 - [x] `/verify` Start or manage verification
@@ -83,7 +84,7 @@
 - [ ] `/wave` Wave at a user
 - [ ] `/highfive` High-five a user
 - [x] `/birthday` Manage birthday settings
-- [ ] `/confess` Send and manage anonymous confessions
+- [x] `/confess` Send and manage anonymous confessions
 
 ### Moderation
 
@@ -92,10 +93,10 @@
 - [x] `/kick` Kick a user
 - [x] `/mute` Temporarily mute a user
 - [x] `/unmute` Remove a user's mute
-- [x] `/imute` Manage indefinite mutes
-- [x] `/iunmute` Remove an indefinite mute
-- [x] `/rmute` Manage restricted mutes
-- [x] `/runmute` Remove a restricted mute
+- [x] `/imute` Restrict posting images
+- [x] `/iunmute` Remove an image mute
+- [x] `/rmute` Restrict adding reactions
+- [x] `/runmute` Remove a reaction mute
 - [x] `/jail` Jail a member
 - [x] `/unjail` Release a member from jail
 - [x] `/softban` Soft-ban a user
@@ -112,11 +113,12 @@
 - [x] `/lockdown` Toggle server-wide lockdown
 - [x] `/hide` Hide or unhide a channel
 - [x] `/say` Send a message as the bot
-- [ ] `/automod` Configure automatic moderation
+- [x] `/automod` Manage saved rules, exemptions, strikes, and rule tests
+- [x] **Report Message** Submit a report from the Discord message menu
 
 ### Server
 
-- [x] `/config` Manage server configuration
+- [x] `/config` Open the server dashboard
 - [x] `/bump` Bump the server
 
 ### Integrations
@@ -158,36 +160,45 @@
   - [x] Enable or disable welcome DMs
   - [x] Configure welcome messages from the dashboard
 
-### Automod
+### Dashboard-configured features
 
-- [ ] Implement automod that works standalone and alongside Discord's built-in AutoMod
-  - [ ] Standalone rules (enforced by Samy itself)
-    - [ ] Spam (message rate and duplicate messages)
-    - [ ] Mass mentions
-    - [ ] Invite links
-    - [ ] Links and domain allow/block lists
-    - [ ] Banned words and regex patterns
-    - [ ] Excessive caps, emojis, and zalgo/repeated characters
-    - [ ] Attachment and sticker limits
-  - [ ] Discord AutoMod integration
-    - [ ] Create, edit, and delete native AutoMod rules from Samy (keyword, spam, mention spam, keyword presets)
-    - [ ] Choose per rule whether it runs natively on Discord or through Samy's standalone engine
-    - [ ] Sync existing native AutoMod rules into the database
-    - [ ] Listen to `AutoModerationActionExecution` and feed native triggers into the same pipeline
-    - [ ] Avoid double-handling when a message is already blocked by a native rule
-    - [ ] Fall back to standalone enforcement for checks Discord can't do (e.g. custom actions, escalation)
-  - [ ] Shared actions and escalation
-    - [ ] Actions: delete, warn, timeout, kick, ban, jail, log only
-    - [ ] Strike system with configurable thresholds and expiry
-    - [ ] Create `/warn`-compatible moderation cases for every automod action
-    - [ ] Optional DM to the user with the reason
-  - [ ] Exceptions and logging
-    - [ ] Exempt roles, channels, and users (per rule and global)
-    - [ ] Ignore members with Manage Server or the bot's higher roles
-    - [ ] Send automod logs to a configurable channel
-  - [ ] Commands
-    - [ ] `/automod` with `rules`, `enable`, `disable`, `exempt`, `strikes`, and `test` subcommands
-  - [ ] Manage automod rules, actions, and exemptions from the dashboard
+- [x] Configure welcome and leave announcements per channel under Member messages
+- [x] Configure server log categories, destinations, and exclusions under Server logs
+- [x] Enable or disable analytics under General
+- [x] Publish or unpublish a server listing under Showcase
+- [x] Manage activation for Welcome, Leave, Server Logs, Analytics, Showcase, Confessions, and Message Reports from Modules
+
+### AutoMod
+
+- [x] Implement automod that works standalone and alongside Discord's built-in AutoMod
+  - [x] Standalone rules (enforced by Samy itself)
+    - [x] Spam (message rate and duplicate messages)
+    - [x] Mass mentions
+    - [x] Invite links
+    - [x] Links and domain allow/block lists
+    - [x] Banned words and regex patterns
+    - [x] Excessive caps, emojis, and zalgo/repeated characters
+    - [x] Attachment and sticker limits
+  - [x] Discord AutoMod integration
+    - [x] Create, edit, and delete native AutoMod rules from Samy (keyword, spam, mention spam, keyword presets)
+    - [x] Choose per rule whether it runs natively on Discord or through Samy's standalone engine
+    - [x] Discover existing Discord rules and support adopting them as managed drafts
+    - [x] Listen to `AutoModerationActionExecution` and feed native triggers into the same pipeline
+    - [x] Avoid double-handling when a message is already blocked by a native rule
+    - [x] Run eligible Samy actions and escalation after Discord rule matches
+    - [ ] Automatically fall back to Samy enforcement when a Discord rule cannot run and the detector is supported by Samy
+  - [x] Shared actions and escalation
+    - [x] Actions: delete, warn, timeout, kick, ban, jail, log only
+    - [x] Strike system with configurable thresholds and expiry
+    - [x] Create one numbered moderation case per AutoMod incident and add warnings to the warnings list
+    - [x] Optional DM to the user with the reason
+  - [x] Exceptions and logging
+    - [x] Exempt roles, channels, and users (per rule and global)
+    - [x] Ignore members with Manage Server or the bot's higher roles
+    - [x] Send AutoMod incident summaries to the configured moderation log channel
+  - [x] Commands
+    - [x] `/automod` with `rules`, `enable`, `disable`, `exempt`, `strikes`, and `test` subcommands
+  - [x] Manage automod rules, actions, and exemptions from the dashboard
   - Design notes
     - One pipeline, two sources. Standalone checks (from `messageCreate`) and native triggers (from `autoModerationActionExecution`) should both produce the same "violation" event, which then goes through exemptions, strikes, cases, and logging. That keeps it simple and avoids two parallel systems.
     - Native rules are limited. Discord caps how many keyword rules a server can have and only supports a few actions (block, alert, timeout). Anything beyond that, such as strikes, kick/ban/jail, or case creation, has to run in Samy, which is why the native event feeds into the shared pipeline.
@@ -241,10 +252,11 @@
 ### Anti-Raid
 
 - [ ] Implement anti-raid protection
-  - [ ] Configurable mass-join detection
-  - [ ] Configurable new-account checks
+  - [x] Configure join-burst and new-account thresholds for verification flags
+  - [x] Review verification flags in the dashboard and send them to a configured log channel
+  - [ ] Detect mass joins and new accounts independently of verification
   - [ ] Configurable mitigation actions
-  - [ ] Raid detection logging
+  - [ ] Log server-wide raid detections
   - [ ] Trusted-user and role exceptions
   - [ ] Manage settings from the dashboard
 
@@ -303,12 +315,18 @@
 
 ### Confessions
 
-- [ ] Implement an anonymous confession system
-  - [ ] Configure confession channels
-  - [ ] Support anonymous submissions
-  - [ ] Support confession moderation and approval
-  - [ ] Add cooldowns and abuse prevention
-  - [ ] Manage settings from the dashboard
+- [x] Implement an anonymous confession system
+  - [x] Configure confession channels
+  - [x] Support anonymous submissions
+  - [x] Support confession moderation and approval
+  - [x] Add cooldowns and abuse prevention
+  - [x] Manage settings from the dashboard
+
+### Message Reports
+
+- [x] Group reports for the same message and let moderators review, dismiss, or remove it in Discord
+- [x] Configure a reports channel and send a test notice from the dashboard
+- [x] Create a private reports channel with saved Moderator Roles selected by default
 
 ## Website & Dashboard
 
@@ -326,8 +344,8 @@
 
 ### Command Management
 
-- [ ] Add a centralized command management page
-  - [ ] Register Automod in the module registry with Anti-Raid and Moderation as related modules
+- [x] Add a centralized command management page
+  - [x] Register AutoMod in the module registry with Anti-Raid and Moderation as related modules
   - [x] Display all available commands grouped by category
   - [x] Enable or disable individual commands per server
   - [x] Enable or disable entire command categories
@@ -340,11 +358,19 @@
   - [x] Preserve individual command settings when a module or category is disabled
   - [x] Protect essential configuration commands from being disabled
 
+### Moderator Roles
+
+- [x] Configure Moderator Roles for moderation commands, confession reviews, and report moderation
+- [x] Queue Discord command visibility updates with rate-limit retries and per-command results
+- [ ] Verify Discord command visibility and execution in a live test server with separate accounts
+
 ### Configuration Management
 
-- [ ] Synchronize dashboard settings with the bot in real time
+- [x] Apply saved dashboard settings in the bot without a restart
+- [ ] Push settings changes to other open dashboard sessions
 - [x] Validate configuration changes on the backend
 - [x] Enforce server management permissions
 - [x] Record configuration changes in an audit log
-- [ ] Support resetting individual module settings to their defaults
+- [x] Support resetting Mention Links and welcome announcement settings to their defaults
+- [ ] Extend reset-to-default controls to the remaining module settings
 - [x] Provide confirmation prompts for destructive actions

@@ -1,3 +1,4 @@
+import { isModuleEnabled } from "@/modules/settings";
 import {
   ChannelType,
   PermissionFlagsBits,
@@ -132,7 +133,10 @@ type WebhookEntry = {
 
 type WebhookChannel = TextChannel | NewsChannel;
 
-const configCache = new Map<string, { config: Config; expiresAt: number }>();
+const configCache = new Map<
+  string,
+  { config: Promise<Config | null>; expiresAt: number }
+>();
 const messageCache = new Map<
   string,
   Map<string, { content: string; authorIsBot: boolean; expiresAt: number }>
@@ -158,14 +162,20 @@ export function invalidateLogConfig(guildId: string) {
 async function getConfig(guildId: string): Promise<Config | null> {
   const cached = configCache.get(guildId);
   if (cached && cached.expiresAt > Date.now()) return cached.config;
-  const config = await prisma.guildConfig.findUnique({ where: { guildId } });
-  if (!config) return null;
-  const typed = config as unknown as Config;
-  configCache.set(guildId, {
-    config: typed,
-    expiresAt: Date.now() + 5 * 60 * 1000,
-  });
-  return typed;
+  const config = Promise.all([
+    prisma.guildConfig.findUnique({ where: { guildId } }),
+    isModuleEnabled(guildId, "server-logs"),
+  ]).then(([row, enabled]) =>
+    enabled ? (row as unknown as Config | null) : null,
+  );
+  const entry = { config, expiresAt: Date.now() + 5 * 60 * 1000 };
+  configCache.set(guildId, entry);
+  try {
+    return await config;
+  } catch (error) {
+    if (configCache.get(guildId) === entry) configCache.delete(guildId);
+    throw error;
+  }
 }
 
 function ignoredChannel(config: Config, channelId?: string | null) {

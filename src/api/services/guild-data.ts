@@ -6,6 +6,8 @@ import {
 } from "discord.js";
 import prisma from "@/libs/Prisma";
 import { showcaseChannelAllowed } from "./showcase";
+import { confessionSettings } from "@/confessions/settings";
+import { reportSettings } from "@/reports/settings";
 
 async function loadGuildData(guild: Guild) {
   const [
@@ -135,6 +137,7 @@ async function loadGuildData(guild: Guild) {
         message,
       })),
       moderation: {
+        moderatorRoleIds: moderation?.moderatorRoleIds ?? [],
         imageMuteRoleId: moderation?.imageMuteRoleId ?? null,
         reactionMuteRoleId: moderation?.reactionMuteRoleId ?? null,
         jailRoleId: moderation?.jailRoleId ?? null,
@@ -158,6 +161,8 @@ async function loadGuildData(guild: Guild) {
         roleId: general?.birthdayRoleId ?? null,
         message: general?.birthdayMessage ?? null,
       },
+      confessions: confessionSettings(general),
+      reports: reportSettings(general),
       lockdownChannels: lockdownChannels
         .map((x) => x.channelId)
         .filter((id) => {

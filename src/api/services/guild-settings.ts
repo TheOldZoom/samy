@@ -32,14 +32,13 @@ import {
   sampleInvokeContext,
   saveInvokeMessage,
 } from "@/libs/invokeMessages";
-import {
-  muteRole,
-  ensureJailPermissions,
-} from "@/interaction/config/moderation";
+import { ensureJailPermissions, muteRole } from "./moderation-setup";
 import { fail, snowflake, str, type Body } from "../http/private-response";
 import { queueModerationJob } from "./moderation-jobs";
 import { updateShowcase } from "./showcase";
 import { invalidateGuildData } from "./guild-data";
+import { updateConfessionSettings } from "@/confessions/settings";
+import { updateReportSettings } from "@/reports/settings";
 
 function verificationPanelPayload() {
   return {
@@ -300,6 +299,28 @@ export async function updateGuildSettings(
     }
   } else if (section === "moderation") {
     if (!isAdmin) return fail(403, "Administrator permission is required");
+    if (body.key === "moderatorRoleIds") {
+      if (!process.env.WEBSITE_API_SECRET)
+        return fail(503, "Moderator Roles require private API authentication");
+      const ids = body.moderatorRoleIds;
+      if (!Array.isArray(ids) || !ids.every(snowflake))
+        return fail(400, "Choose valid roles from this server");
+      const moderatorRoleIds = [...new Set<string>(ids)].sort();
+      if (moderatorRoleIds.length) {
+        const roles = await guild.roles.fetch();
+        if (moderatorRoleIds.some((id) => id === guild.id || !roles.has(id)))
+          return fail(
+            400,
+            "Choose existing server roles other than @everyone",
+          );
+      }
+      await prisma.moderationConfig.upsert({
+        where: { guildId: guild.id },
+        create: { guildId: guild.id, moderatorRoleIds },
+        update: { moderatorRoleIds },
+      });
+      return;
+    }
     const bot = await guild.members.fetchMe({ force: true });
     if (!bot.permissions.has(PermissionFlagsBits.ManageRoles))
       return fail(403, "Samy needs Manage Roles to configure moderation");
@@ -699,5 +720,15 @@ export async function updateGuildSettings(
     if (typeof changes === "string") return fail(400, changes);
     const result = await updateBirthdaySettings(guild, changes);
     if (!result.ok) return fail(result.status, result.message);
+  } else if (section === "reports") {
+    if (!process.env.WEBSITE_API_SECRET)
+      return fail(503, "Report settings require private API authentication");
+    if (!isAdmin) return fail(403, "Administrator permission is required");
+    return updateReportSettings(guild, body.changes);
+  } else if (section === "confessions") {
+    if (!process.env.WEBSITE_API_SECRET)
+      return fail(503, "Confession settings require private API authentication");
+    if (!isAdmin) return fail(403, "Administrator permission is required");
+    return updateConfessionSettings(guild, body.changes);
   } else return fail(400, "Unknown setting");
 }

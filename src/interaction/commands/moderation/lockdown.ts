@@ -9,6 +9,10 @@ import type { Interaction } from "@/classes/Interaction";
 import { response } from "@/utils/moderation";
 import { changeLockdown } from "@/api/services/lockdown-action";
 import { formatWorkProgress } from "@/utils/workProgress";
+import {
+  channelPermissionsFor,
+  interactionCommandAccess,
+} from "@/utils/moderationAccess";
 
 async function runLockdown(
   client: Client,
@@ -16,7 +20,8 @@ async function runLockdown(
   forceState?: boolean,
 ) {
   const guild = interaction.guild;
-  if (!guild) return;
+  const command = client.commands.get("lockdown");
+  if (!guild || !command) return;
   await interaction.defer();
 
   const reasonInput = interaction.getOptionValue(
@@ -48,6 +53,32 @@ async function runLockdown(
           "Could not update lockdown progress",
         );
       }
+    },
+    async (channels) => {
+      const member = await guild.members.fetch({
+        user: interaction.user.id,
+        force: true,
+      });
+      const targets = [];
+      for (const channel of channels) {
+        const permissions = await channelPermissionsFor(channel, member);
+        if (!permissions)
+          return "You need access to every channel affected by this lockdown.";
+        targets.push({ channel, permissions });
+      }
+      const access = await interactionCommandAccess(
+        {
+          guild,
+          guildId: guild.id,
+          channelId: interaction.channelId,
+          member,
+          memberPermissions: interaction.memberPermissions,
+          channel: interaction.channel,
+        },
+        command,
+        targets,
+      );
+      return access.error;
     },
   );
   if (!result.ok) return interaction.reply(response(result.message, true));

@@ -73,7 +73,7 @@ export default new Command({
       ApplicationCommandOptionType.Channel,
     );
     const target = channelId
-      ? await client.channels.fetch(channelId).catch(() => null)
+      ? await interaction.guild?.channels.fetch(channelId).catch(() => null)
       : interaction.channel;
 
     if (

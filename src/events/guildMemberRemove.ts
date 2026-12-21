@@ -1,5 +1,6 @@
 import Event from "@/classes/Event";
 import prisma from "@/libs/Prisma";
+import { isModuleEnabled } from "@/modules/settings";
 import { AuditLogEvent } from "discord.js";
 import {
   deliverMemberMessage,
@@ -104,6 +105,7 @@ export default new Event({
           : []),
       ],
     });
+    if (!(await isModuleEnabled(member.guild.id, "leave"))) return;
     const leaves = await prisma.leave.findMany({
       where: { guildId: member.guild.id },
     });

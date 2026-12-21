@@ -9,6 +9,8 @@ import type {
 import type Client from "@/classes/Client";
 import type { Interaction } from "@/classes/Interaction";
 import { refreshDiscordUserIfStale } from "@/utils/userCache";
+import { isConfessionInteraction } from "@/confessions/privacy";
+import { isReportInteraction } from "@/reports/privacy";
 
 import type { ComponentId } from "./ComponentId";
 
@@ -64,6 +66,7 @@ export function LogInteraction(
     | ContextMenuCommandInteraction,
   target: string,
 ) {
+  if (isConfessionInteraction(interaction) || isReportInteraction(interaction)) return;
   const data: Record<string, unknown> = {
     interactionId: interaction.id,
     userId: interaction.user.id,

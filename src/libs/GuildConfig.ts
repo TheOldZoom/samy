@@ -1,15 +1,5 @@
 import prisma from "@/libs/Prisma";
 
-export async function getMentionLinksEnabled(
-  guildId: string,
-): Promise<boolean> {
-  const config = await prisma.guildConfig.findUnique({
-    where: { guildId },
-    select: { mentionLinksEnabled: true },
-  });
-  return config?.mentionLinksEnabled ?? false;
-}
-
 export async function setMentionLinksEnabled(
   guildId: string,
   enabled: boolean,

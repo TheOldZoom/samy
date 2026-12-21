@@ -1,5 +1,6 @@
 import Event from "@/classes/Event";
 import prisma from "@/libs/Prisma";
+import { isModuleEnabled } from "@/modules/settings";
 import {
   deliverMemberMessage,
   memberMessageFailureReason,
@@ -40,6 +41,7 @@ export default new Event({
         },
       ],
     });
+    if (!(await isModuleEnabled(member.guild.id, "welcome"))) return;
     const welcomes = await prisma.welcome.findMany({
       where: { guildId: member.guild.id },
     });

@@ -13,8 +13,14 @@ import type Client from "@/classes/Client";
 import { createInteraction } from "@/classes/Interaction";
 import { moduleForComponent } from "@/modules/catalog";
 import { commandAccess } from "@/modules/settings";
+import {
+  accessibleGuildChannel,
+  interactionCommandAccess,
+} from "@/utils/moderationAccess";
 import prisma from "@/libs/Prisma";
 import { Container, Text, v2 } from "@/utils/ui/components";
+import { isConfessionInteraction } from "@/confessions/privacy";
+import { isReportInteraction } from "@/reports/privacy";
 import { parseComponentId } from "./ComponentId";
 import { LogInteraction, UpdateInteractionUser } from "./Handler";
 
@@ -31,18 +37,21 @@ export async function routeInteraction(
     return;
   }
 
-  client.logger.debug(
-    {
-      interactionId: interaction.id,
-      type: interaction.type,
-      userId: interaction.user.id,
-      guildId: interaction.guildId,
-      channelId: interaction.channelId,
-    },
-    "Interaction received",
-  );
+  const privateInteraction =
+    isConfessionInteraction(interaction) || isReportInteraction(interaction);
+  if (!privateInteraction)
+    client.logger.debug(
+      {
+        interactionId: interaction.id,
+        type: interaction.type,
+        userId: interaction.user.id,
+        guildId: interaction.guildId,
+        channelId: interaction.channelId,
+      },
+      "Interaction received",
+    );
 
-  const userUpdate = interaction.isAutocomplete()
+  const userUpdate = privateInteraction || interaction.isAutocomplete()
     ? Promise.resolve()
     : UpdateInteractionUser(client, interaction);
 
@@ -61,10 +70,11 @@ export async function routeInteraction(
   } catch (error) {
     client.logger.error(
       {
-        err: error,
+        ...(privateInteraction
+          ? {}
+          : { err: error, userId: interaction.user.id }),
         interactionId: interaction.id,
         type: interaction.type,
-        userId: interaction.user.id,
         guildId: interaction.guildId,
         durationMs: Math.round(performance.now() - startedAt),
       },
@@ -105,7 +115,12 @@ async function replyInteractionError(
     else await interaction.reply(data);
   } catch (error) {
     client.logger.warn(
-      { err: error, interactionId: interaction.id },
+      {
+        ...(isConfessionInteraction(interaction) || isReportInteraction(interaction)
+          ? {}
+          : { err: error }),
+        interactionId: interaction.id,
+      },
       "Could not send interaction error response",
     );
   }
@@ -189,42 +204,38 @@ async function handleCommand(
 
   LogInteraction(client, interaction, key);
 
+  const privateInteraction =
+    isConfessionInteraction(interaction) || isReportInteraction(interaction);
   const userId = interaction.user.id;
+  const actor = privateInteraction ? {} : { userId };
 
-  if (
-    command.defaultMemberPermissions !== undefined &&
-    (!interaction.inGuild() ||
-      !interaction.memberPermissions?.has(command.defaultMemberPermissions))
-  ) {
-    client.logger.debug(
-      {
-        interactionId: interaction.id,
-        command: command.name,
-        userId,
-        requiredPermissions: command.defaultMemberPermissions.toString(),
-        memberPermissions: interaction.memberPermissions?.bitfield.toString(),
-      },
-      "Command denied by member permissions",
-    );
-    await wrapped
-      .reply({
-        ...v2(
-          new Container().text(
-            Text("You don't have permission to use this command."),
-          ),
-        ),
-        ephemeral: true,
-      })
-      .catch(() => {});
-    return;
+  const targets: NonNullable<
+    Awaited<ReturnType<typeof accessibleGuildChannel>>
+  >[] = [];
+  if (command.category === "moderation" && interaction.guild) {
+    const targetId = interaction.options.getChannel("channel")?.id;
+    if (targetId && targetId !== interaction.channelId) {
+      const member = await interaction.guild.members.fetch({
+        user: interaction.user.id,
+        force: true,
+      });
+      const target = await accessibleGuildChannel(
+        interaction.guild,
+        targetId,
+        member,
+      );
+      if (!target) {
+        await denyInteraction(
+          interaction,
+          "You don't have access to that channel.",
+        );
+        return;
+      }
+      targets.push(target);
+    }
   }
 
-  const access = await commandAccess(
-    interaction,
-    command.name,
-    command.category,
-    command.moduleId,
-  );
+  const access = await interactionCommandAccess(interaction, command, targets);
   if (access.error) {
     await denyInteraction(interaction, access.error);
     return;
@@ -242,7 +253,7 @@ async function handleCommand(
           interactionId: interaction.id,
           command: command.name,
           key,
-          userId,
+          ...actor,
           expiresAt: expires,
         },
         "Command denied by cooldown",
@@ -272,7 +283,7 @@ async function handleCommand(
         interactionId: interaction.id,
         command: command.name,
         key,
-        userId,
+        ...actor,
         dailyLimit,
         allowed: result.allowed,
       },
@@ -327,7 +338,7 @@ async function handleCommand(
   } catch (error) {
     client.logger.error(
       {
-        err: error,
+        ...(privateInteraction ? {} : { err: error }),
         interactionId: interaction.id,
         command: command.name,
         key,
@@ -466,7 +477,7 @@ async function handleContextCommand(
   } catch (error) {
     client.logger.error(
       {
-        err: error,
+        ...(isReportInteraction(interaction) ? {} : { err: error }),
         interactionId: interaction.id,
         command: command.name,
         key,
@@ -525,17 +536,8 @@ async function handleAutocomplete(
     "Autocomplete execution started",
   );
   try {
-    const access = await commandAccess(
-      interaction,
-      command.name,
-      command.category,
-      command.moduleId,
-    );
-    if (
-      access.error ||
-      (command.defaultMemberPermissions !== undefined &&
-        !interaction.memberPermissions?.has(command.defaultMemberPermissions))
-    ) {
+    const access = await interactionCommandAccess(interaction, command);
+    if (access.error) {
       await interaction.respond([]);
       return;
     }
@@ -609,7 +611,9 @@ async function handleComponent(
   } catch (error) {
     client.logger.error(
       {
-        err: error,
+        ...(isConfessionInteraction(interaction) || isReportInteraction(interaction)
+          ? {}
+          : { err: error }),
         interactionId: interaction.id,
         handler: handler.key,
         durationMs: Math.round(performance.now() - executionStartedAt),
@@ -668,7 +672,9 @@ async function handleModal(
   } catch (error) {
     client.logger.error(
       {
-        err: error,
+        ...(isConfessionInteraction(interaction) || isReportInteraction(interaction)
+          ? {}
+          : { err: error }),
         interactionId: interaction.id,
         handler: handler.key,
         durationMs: Math.round(performance.now() - executionStartedAt),
@@ -698,11 +704,16 @@ async function componentAvailable(
   const name = feature === "verification" ? "verify" : feature;
   const command = client.commands.get(name);
   if (!command) return true;
-  const access = await commandAccess(
+  const access = await interactionCommandAccess(
     interaction,
-    name,
-    command.category,
-    command.moduleId ?? moduleForComponent(feature),
+    {
+      name,
+      category: command.category,
+      defaultMemberPermissions: command.defaultMemberPermissions,
+      moduleId: command.moduleId ?? moduleForComponent(feature),
+    },
+    [],
+    command.category === "moderation",
   );
   if (!access.error) return true;
   await denyInteraction(interaction, access.error);

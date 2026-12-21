@@ -94,6 +94,7 @@ export async function changeLockdown(
   requestedActive: boolean | undefined,
   reasonInput: string | null,
   onProgress?: (completed: number, total: number) => void | Promise<void>,
+  authorizeTargets?: (channels: GuildBasedChannel[]) => Promise<string | null>,
 ): Promise<LockdownResult> {
   return withModerationLock(guild.id, guild.id, "lockdown", async () => {
     const stored = await prisma.lockdown.findUnique({
@@ -180,6 +181,8 @@ export async function changeLockdown(
     const editableTargets = [...targets.values()].filter(
       (channel) => "permissionOverwrites" in channel,
     );
+    const denied = await authorizeTargets?.(editableTargets);
+    if (denied) return { ok: false, status: 403, message: denied };
     let completed = 0;
     await onProgress?.(completed, editableTargets.length);
     await runConcurrent(editableTargets, 4, async (channel) => {

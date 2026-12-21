@@ -66,7 +66,7 @@ export function muteCommand(kind: "imute" | "rmute") {
       if (!roleId)
         return await interaction.reply(
           response(
-            `Configure the ${label} role first with /config ${kind}.`,
+            `Set up the ${label} role under **Moderation** in the server dashboard. Use \`/config\` to open it.`,
             true,
           ),
         );

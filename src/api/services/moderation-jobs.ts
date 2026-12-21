@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import type Client from "@/classes/Client";
 
 type JobStatus = "queued" | "running" | "completed" | "failed";
-type Progress = { completed: number; total: number };
+export type ModerationProgress = {
+  completed: number;
+  total: number;
+  detail?: string;
+};
 type ModerationJob = {
   jobId: string;
   guildId: string;
@@ -15,6 +19,8 @@ type ModerationJob = {
   finishedAt: number | null;
   error: string | null;
   message: string | null;
+  detail: string | null;
+  result?: unknown;
 };
 
 const retentionMs = 60 * 60_000;
@@ -93,6 +99,8 @@ function snapshot(job: ModerationJob) {
     etaSeconds,
     error: job.error,
     message: job.message,
+    detail: job.detail,
+    result: job.result,
     createdAt: new Date(job.createdAt).toISOString(),
     startedAt:
       job.startedAt === null ? null : new Date(job.startedAt).toISOString(),
@@ -105,7 +113,9 @@ export function queueModerationJob(
   client: Client,
   guildId: string,
   label: string,
-  run: (report: (progress: Progress) => void) => Promise<string | void>,
+  run: (
+    report: (progress: ModerationProgress) => void,
+  ) => Promise<string | void | { result: unknown }>,
 ) {
   pruneJobs();
   const job: ModerationJob = {
@@ -120,6 +130,7 @@ export function queueModerationJob(
     finishedAt: null,
     error: null,
     message: null,
+    detail: null,
   };
   jobs.set(job.jobId, job);
 
@@ -128,11 +139,13 @@ export function queueModerationJob(
     job.status = "running";
     job.startedAt = Date.now();
     try {
-      job.message =
-        (await run(({ completed, total }) => {
-          job.completed = completed;
-          job.total = total;
-        })) ?? null;
+      const outcome = await run(({ completed, total, detail }) => {
+        job.completed = completed;
+        job.total = total;
+        job.detail = detail ?? null;
+      });
+      if (typeof outcome === "string") job.message = outcome;
+      else if (outcome) job.result = outcome.result;
       job.status = "completed";
     } catch (error) {
       job.status = "failed";

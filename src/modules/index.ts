@@ -15,6 +15,8 @@ import { refreshInviteCache, clearInviteCache } from "@/libs/InviteTracking";
 import { boostThanks, createStickyService, welcomeDm } from "./messages";
 import { registerAutoMod } from "./automod";
 import { ModuleRegistry } from "./runtime";
+import { expireConfessions } from "@/confessions/store";
+import { expireReports } from "@/reports/store";
 
 function scheduledService(
   client: Client,
@@ -63,6 +65,21 @@ export function createModuleRegistry(client: Client) {
     );
     registerEvent(service.ready);
     onCleanup(service.stop);
+    const confessions = scheduledService(
+      client,
+      "Confession cleanup",
+      async () => {
+        if (!client.shard || client.shard.ids.includes(0))
+          await expireConfessions();
+      },
+    );
+    registerEvent(confessions.ready);
+    onCleanup(confessions.stop);
+    const reports = scheduledService(client, "Report cleanup", async () => {
+      if (!client.shard || client.shard.ids.includes(0)) await expireReports();
+    });
+    registerEvent(reports.ready);
+    onCleanup(reports.stop);
   });
   registry.register("afk", ({ registerEvent }) => {
     registerEvent(afkReady);

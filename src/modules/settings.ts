@@ -120,11 +120,29 @@ export type CommandTarget = {
   } | null;
 };
 
+function commandChannelAllowed(
+  channelIds: readonly string[] | undefined,
+  target: Pick<CommandTarget, "channel" | "channelId">,
+) {
+  return (
+    !channelIds?.length ||
+    channelIds.some(
+      (id) =>
+        id === target.channelId ||
+        (target.channel?.isThread() && id === target.channel.parentId),
+    )
+  );
+}
+
 export async function commandAccess(
   target: CommandTarget,
   id: string,
   categoryName: string,
   owner?: ModuleId,
+  additionalChannels: readonly Pick<
+    CommandTarget,
+    "channel" | "channelId"
+  >[] = [],
 ) {
   if (!target.guildId || essentialCommands.has(id)) return { error: null };
   const category = commandCategory(categoryName);
@@ -156,14 +174,9 @@ export async function commandAccess(
     return { error: "This command is disabled in this server." };
 
   const { channelIds, roleIds, cooldown } = status.config;
-  const threadParent = target.channel?.isThread()
-    ? target.channel.parentId
-    : null;
   if (
-    channelIds?.length &&
-    !channelIds.some(
-      (channelId) =>
-        channelId === target.channelId || channelId === threadParent,
+    ![target, ...additionalChannels].every((entry) =>
+      commandChannelAllowed(channelIds, entry),
     )
   ) {
     return { error: "This command is unavailable in this channel." };

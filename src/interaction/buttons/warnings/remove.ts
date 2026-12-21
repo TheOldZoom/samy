@@ -1,4 +1,3 @@
-import { PermissionFlagsBits } from "discord.js";
 import InteractionHandler from "@/interaction/Handler";
 import prisma from "@/libs/Prisma";
 import { response } from "@/utils/moderation";
@@ -19,14 +18,6 @@ export default new InteractionHandler({
           "Only the moderator who opened this list can use these buttons.",
           true,
         ),
-      );
-      return;
-    }
-    if (
-      !interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)
-    ) {
-      await interaction.reply(
-        response("You no longer have permission to manage warnings.", true),
       );
       return;
     }

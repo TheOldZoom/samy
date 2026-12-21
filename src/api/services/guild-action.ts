@@ -28,6 +28,11 @@ import { previewMemberMessage } from "./member-message-preview";
 import { previewBirthdayMessage, sendBirthdayTest } from "./birthday-settings";
 import { previewInvokeMessage, sendInvokeTest } from "./invoke-message";
 import { publishMessage } from "./publish-message";
+import {
+  authorizeCommandSync,
+  syncModeratorCommands,
+} from "./moderator-command-sync";
+import { reportsSetup } from "@/reports/settings";
 import { listVerificationFlags, reviewVerificationFlag } from "./verification";
 import {
   guildLogsSettings,
@@ -120,6 +125,30 @@ async function executeForGuild(
   if (action.resource === "features")
     return guildFeatures(client, guild, member, action.method, body);
   const isAdmin = member.permissions.has(PermissionFlagsBits.Administrator);
+  if (action.method === "POST" && action.resource === "command-sync") {
+    if (!process.env.WEBSITE_API_SECRET)
+      return fail(503, "Discord command sync requires private API authentication");
+    if (!isAdmin) return fail(403, "Administrator permission is required");
+    const authorization = await authorizeCommandSync(client, member.id, body);
+    if (!("accessToken" in authorization)) return authorization;
+    const job = queueModerationJob(
+      client,
+      guild.id,
+      "Discord command sync",
+      async (report) => {
+        const current = await guild.members.fetch({
+          user: member.id,
+          force: true,
+        });
+        if (!current.permissions.has(PermissionFlagsBits.Administrator))
+          throw new Error("Administrator permission is required");
+        return {
+          result: await syncModeratorCommands(client, guild, authorization, report),
+        };
+      },
+    );
+    return { status: 202, data: job };
+  }
   if (action.method === "GET" && action.resource === "guild")
     return okay(await guildData(guild, isAdmin));
   if (
@@ -249,6 +278,14 @@ async function executeForGuild(
     return previewBirthdayMessage(guild, body);
   if (action.method === "POST" && action.resource === "birthdays-test")
     return sendBirthdayTest(client, guild, member, body);
+  if (action.method === "POST" && action.resource === "reports-setup") {
+    if (!process.env.WEBSITE_API_SECRET)
+      return fail(503, "Report setup requires private API authentication");
+    if (!isAdmin) return fail(403, "Administrator permission is required");
+    const result = await reportsSetup(guild, body);
+    if (body.action === "create") invalidateGuildData(guild);
+    return result;
+  }
   if (action.method === "PUT" && action.resource === "settings")
     return saveSettings(client, guild, isAdmin, body, member);
   return fail(405, "Method not allowed");

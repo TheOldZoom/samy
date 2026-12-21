@@ -43,17 +43,28 @@ export type ModuleId =
   | "birthdays"
   | "welcome-dms"
   | "boost-thanks"
-  | "sticky-messages";
+  | "sticky-messages"
+  | "welcome"
+  | "leave"
+  | "server-logs"
+  | "analytics"
+  | "showcase"
+  | "confessions"
+  | "reports";
 
 export const modules: Record<ModuleId, ModuleDefinition> = {
   automod: {
     name: "AutoMod",
-    description: "Test and manage automatic moderation rules and review incidents.",
+    description:
+      "Test and manage automatic moderation rules and review incidents.",
     icon: "shield",
     defaultEnabled: true,
     commands: ["automod"],
     settings: "automod",
-    requirements: ["Manage Server", "Additional Discord permissions vary by action"],
+    requirements: [
+      "Manage Server",
+      "Additional Discord permissions vary by action",
+    ],
     related: ["anti-raid", "moderation"],
   },
   moderation: {
@@ -162,6 +173,57 @@ export const modules: Record<ModuleId, ModuleDefinition> = {
     defaultEnabled: false,
     settings: "sticky-messages",
     requirements: ["View Channel and Send Messages in each configured channel"],
+  },
+  welcome: {
+    name: "Welcome messages",
+    description: "Welcome new members in configured channels.",
+    icon: "hand",
+    defaultEnabled: true,
+    settings: "welcome-leave",
+  },
+  leave: {
+    name: "Leave messages",
+    description: "Send a farewell when members leave.",
+    icon: "door",
+    defaultEnabled: true,
+    settings: "welcome-leave",
+  },
+  "server-logs": {
+    name: "Server Logs",
+    description: "Post selected server activity to configured log channels.",
+    icon: "scroll",
+    defaultEnabled: true,
+    settings: "logs",
+  },
+  analytics: {
+    name: "Analytics",
+    description: "Collect server activity for dashboard analytics.",
+    icon: "chart",
+    defaultEnabled: true,
+    settings: "general",
+  },
+  showcase: {
+    name: "Showcase",
+    description: "Publish this server in Samy’s public directory.",
+    icon: "store",
+    defaultEnabled: false,
+    settings: "showcase",
+  },
+  confessions: {
+    name: "Confessions",
+    description: "Accept anonymous confessions and configure moderator review.",
+    icon: "message-lock",
+    defaultEnabled: false,
+    settings: "confessions",
+    adminOnly: true,
+  },
+  reports: {
+    name: "Message Reports",
+    description: "Let members report messages to moderators.",
+    icon: "report",
+    defaultEnabled: false,
+    settings: "reports",
+    adminOnly: true,
   },
 };
 

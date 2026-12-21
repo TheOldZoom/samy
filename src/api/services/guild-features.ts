@@ -45,6 +45,11 @@ import {
   type Body,
 } from "../http/private-response";
 import { invalidateGuildData } from "./guild-data";
+import { invalidateLogConfig } from "@/libs/ServerLogging";
+import { updateShowcase } from "./showcase";
+import { guildAnalyticsSettings } from "./guild-logs-analytics";
+import { updateConfessionSettings } from "@/confessions/settings";
+import { updateReportSettings } from "@/reports/settings";
 
 function commandEntries(client: Client) {
   return [
@@ -75,10 +80,27 @@ async function featureData(client: Client, guild: Guild, isAdmin: boolean) {
     readFeatureSettings(guild.id),
     prisma.guildConfig.findUnique({
       where: { guildId: guild.id },
-      select: { mentionLinksEnabled: true },
+      select: {
+        mentionLinksEnabled: true,
+        analyticsEnabled: true,
+        publicShowcaseEnabled: true,
+        confessionEnabled: true,
+        reportsEnabled: true,
+      },
     }),
-    prisma.autoModConfig.findUnique({ where: { guildId: guild.id }, select: { enabled: true } }),
+    prisma.autoModConfig.findUnique({
+      where: { guildId: guild.id },
+      select: { enabled: true },
+    }),
   ]);
+  const storedActivation: Partial<Record<ModuleId, boolean>> = {
+    automod: automod?.enabled ?? modules.automod.defaultEnabled,
+    analytics: config?.analyticsEnabled ?? modules.analytics.defaultEnabled,
+    showcase: config?.publicShowcaseEnabled ?? modules.showcase.defaultEnabled,
+    confessions:
+      config?.confessionEnabled ?? modules.confessions.defaultEnabled,
+    reports: config?.reportsEnabled ?? modules.reports.defaultEnabled,
+  };
   return {
     isAdmin,
     modules: moduleIds.map((id) => ({
@@ -90,8 +112,12 @@ async function featureData(client: Client, guild: Guild, isAdmin: boolean) {
       requirements: modules[id].requirements,
       adminOnly: modules[id].adminOnly,
       related: modules[id].related,
-      enabled: id === "automod" ? automod?.enabled ?? true : moduleRequested(settings, id, config?.mentionLinksEnabled),
-      available: id === "automod" ? automod?.enabled ?? true : moduleAvailable(settings, id, config?.mentionLinksEnabled),
+      enabled:
+        storedActivation[id] ??
+        moduleRequested(settings, id, config?.mentionLinksEnabled),
+      available:
+        storedActivation[id] ??
+        moduleAvailable(settings, id, config?.mentionLinksEnabled),
       dependencies: [...moduleDependencies(id)],
       config: {
         ...(id === "welcome-dms" ? { message: welcomeDmDefault } : {}),
@@ -398,12 +424,57 @@ export async function guildFeatures(
   let mentionLinksEnabled: boolean | undefined;
   if (body.target === "module" && Object.hasOwn(modules, id)) {
     const moduleId = id as ModuleId;
-    if (moduleId === "automod") return fail(400, "Use the AutoMod settings page");
+    if (moduleId === "automod")
+      return fail(400, "Use the AutoMod settings page");
     if (modules[moduleId].adminOnly && !isAdmin)
       return fail(
         403,
         "Administrator permission is required to change this module",
       );
+    if (
+      moduleId === "analytics" ||
+      moduleId === "showcase" ||
+      moduleId === "confessions" ||
+      moduleId === "reports"
+    ) {
+      if (typeof enabled !== "boolean" || reset || body.config !== undefined)
+        return fail(400, "Choose whether to enable this module");
+      if (
+        (moduleId === "confessions" || moduleId === "reports") &&
+        !process.env.WEBSITE_API_SECRET
+      )
+        return fail(
+          503,
+          "Changing this module requires private API authentication",
+        );
+      let result;
+      switch (moduleId) {
+        case "analytics":
+          result = await guildAnalyticsSettings(guild, "PATCH", { enabled });
+          break;
+        case "showcase":
+          result = await updateShowcase(guild, member, { enabled });
+          break;
+        case "confessions":
+          result = await updateConfessionSettings(guild, { enabled });
+          break;
+        case "reports":
+          result = await updateReportSettings(guild, {
+            reportsEnabled: enabled,
+          });
+          break;
+      }
+      if (result && result.status >= 400) return result;
+      invalidateGuildData(guild);
+      await prisma.guildFeatureAudit.create({
+        data: {
+          guildId: guild.id,
+          actorId: member.id,
+          changes: { target: "module", ids: [moduleKey(moduleId)], enabled },
+        },
+      });
+      return okay(await featureData(client, guild, isAdmin));
+    }
     if (
       moduleId === "moderation" &&
       enabled === false &&
@@ -541,6 +612,8 @@ export async function guildFeatures(
     });
   });
   invalidateGuildData(guild);
+  if (body.target === "module" && id === "server-logs")
+    invalidateLogConfig(guild.id);
   if (
     body.target === "module" &&
     id === "invites" &&

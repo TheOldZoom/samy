@@ -142,8 +142,102 @@ model GuildConfig {
   birthdayRoleId    String?
   birthdayMessage   String?
 
+  confessionEnabled         Boolean        @default(false)
+  confessionMode            ConfessionMode @default(APPROVAL)
+  confessionPublicChannelId String?
+  confessionReviewChannelId String?
+  confessionCooldownSeconds Int            @default(300)
+  confessionCreateThreads   Boolean        @default(false)
+  confessionRevision        Int            @default(0)
+
+  reportsEnabled  Boolean @default(false)
+  reportChannelId String?
+
   showcaseBumps         ShowcaseBump[]
   birthdayAnnouncements BirthdayAnnouncement[]
+}
+
+enum MessageReportStatus {
+  OPEN
+  DELETING
+  DISMISSED
+  REMOVED
+}
+
+enum MessageReportNotice {
+  PENDING
+  SENDING
+  SENT
+}
+
+model MessageReport {
+  id               String              @id
+  guildId          String
+  sourceChannelId  String
+  messageId        String
+  reportChannelId  String
+  status           MessageReportStatus @default(OPEN)
+  notice           MessageReportNotice @default(PENDING)
+  expiresAt        DateTime
+  deleteClaim      String?
+  deleteClaimUntil DateTime?
+  submissions      MessageReportSubmission[]
+
+  @@unique([guildId, messageId])
+  @@index([expiresAt])
+}
+
+model MessageReportSubmission {
+  reportId  String
+  guildId   String
+  reporter  String
+  reason    String
+  details   String?
+  createdAt DateTime @default(now())
+  report    MessageReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@id([reportId, reporter])
+  @@index([guildId, reporter, createdAt])
+}
+
+enum ConfessionMode {
+  APPROVAL
+  AUTOMATIC
+}
+
+enum ConfessionStatus {
+  PENDING
+  PUBLISHING
+  PUBLISHED
+  REJECTED
+  FAILED
+  UNCERTAIN
+  EXPIRED
+}
+
+model Confession {
+  id              String           @id
+  guildId         String
+  publicChannelId String
+  reviewChannelId String?
+  status          ConfessionStatus
+  text            String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([guildId, createdAt])
+  @@index([guildId, status, createdAt])
+  @@index([createdAt])
+  @@index([status, updatedAt])
+}
+
+model ConfessionCooldown {
+  guildId   String
+  digest    String
+  expiresAt DateTime
+
+  @@id([guildId, digest])
+  @@index([expiresAt])
 }
 
 model VerificationToken {
@@ -340,11 +434,21 @@ model MemberNote {
 }
 
 model ModerationConfig {
-  guildId            String  @id
+  guildId            String   @id
   imageMuteRoleId    String?
   reactionMuteRoleId String?
   jailRoleId         String?
   jailChannelId      String?
+  moderatorRoleIds   String[] @default([])
+}
+
+model ModeratorCommandGrant {
+  guildId   String
+  commandId String
+  roleIds   String[] @default([])
+  pending   Json?
+
+  @@id([guildId, commandId])
 }
 
 model InvokeMessage {

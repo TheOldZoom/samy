@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "nodemon --watch src --exec bun src/index.ts",
     "prisma": "prisma",
-    "test": "bun test src/api/private.test.ts src/api/profile.test.ts src/api/services/verification.test.ts src/api/services/moderation-jobs.test.ts src/api/services/guild-logs-analytics.test.ts src/libs/InviteAndAnalytics.test.ts src/libs/invokeMessages.test.ts src/utils/birthday.test.ts src/modules/automod/evaluate.test.ts",
+    "test": "bun test src/api/private.test.ts src/api/profile.test.ts src/api/services/verification.test.ts src/api/services/moderation-jobs.test.ts src/api/services/guild-logs-analytics.test.ts src/libs/InviteAndAnalytics.test.ts src/libs/invokeMessages.test.ts src/utils/birthday.test.ts src/modules/automod/evaluate.test.ts src/confessions/confessions.test.ts src/moderation.test.ts",
     "format": "prettier --write",
     "format:check": "prettier --check .",
     "icons": "bun scripts/icons/index.ts",
