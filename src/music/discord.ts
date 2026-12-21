@@ -64,9 +64,9 @@ async function musicReply(
   interaction: Interaction<ChatInputCommandInteraction>,
   request: MusicOperation,
 ) {
-  const shareResponse =
-    interaction.getOptionValue("ephemeral", Option.Boolean) === false;
-  await interaction.defer(true);
+  const ephemeral =
+    interaction.getOptionValue("ephemeral", Option.Boolean) === true;
+  await interaction.defer(ephemeral);
   let data: InteractionReplyOptions;
   try {
     const target =
@@ -141,21 +141,12 @@ async function musicReply(
   } catch (error) {
     await interaction.reply({
       content: message(error),
+      ephemeral,
       allowedMentions: noMentions,
     });
     return;
   }
-  const reply = { ...data, allowedMentions: noMentions };
-  await interaction.reply(reply);
-  if (shareResponse) {
-    const posted = await interaction
-      .followUp({ ...reply, ephemeral: false })
-      .then(
-        () => true,
-        () => false,
-      );
-    if (posted) await interaction.deleteReply().catch(() => {});
-  }
+  await interaction.reply({ ...data, allowedMentions: noMentions, ephemeral });
 }
 
 const requiredProvider: APIApplicationCommandBasicOption = {
