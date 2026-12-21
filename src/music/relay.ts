@@ -46,6 +46,7 @@ export function missingExtras(
     const supported =
       provider === "koito" ||
       provider === "lastfm" ||
+      provider === "statsfm" ||
       (field === "listener.plays" &&
         (provider === "listenbrainz" || provider === "custom-listenbrainz"));
     return (

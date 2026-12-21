@@ -14,7 +14,7 @@ import {
   type Ranking,
 } from "./protocol";
 
-const RECENT = 5;
+const RECENT = 20;
 const TOP = 10;
 const MAX_JSON_BYTES = 1024 * 1024;
 const RELAY_IP = "2a06:98c0:3600::103";
@@ -225,6 +225,11 @@ export async function readProvider(
       );
       return { items: [{ ...track, totalCount: data?.payload.count }] };
     }
+    if (connection.provider === "statsfm") {
+      return {
+        items: [await statsFmDetails(track, fields, getDetails, connection)],
+      };
+    }
     return { items: [] };
   }
 
@@ -242,6 +247,8 @@ export async function readProvider(
       return koito(get, connection, operation, getArtwork);
     case "maloja":
       return maloja(get, connection, operation);
+    case "statsfm":
+      return statsFm(get, connection, operation);
     default:
       return listenBrainz(get, connection, operation);
   }
@@ -702,6 +709,204 @@ async function maloja(
           track.length === undefined ? undefined : Math.floor(track.length),
       })),
     ).slice(0, limit),
+  };
+}
+
+const statsFmTime = (value: number) => (value > 1e11 ? Math.floor(value / 1000) : value);
+
+const statsFmTrack = z.object({
+  id: z.string(),
+  name: text,
+  artists: z.array(z.object({ id: z.string(), name: text })).default([]),
+  albums: z.array(z.object({ id: z.string(), name: text })).default([]),
+  durationMs: count.optional().catch(undefined),
+});
+
+const statsFmStream = z.object({
+  playedAt: z.union([z.number(), z.string().regex(/^\d+$/)]).transform(Number),
+  track: statsFmTrack,
+});
+
+function statsFmTrackItem(stream: z.infer<typeof statsFmStream>, totalCount?: number) {
+  const track = stream.track;
+  return {
+    title: track.name,
+    artist: track.artists.map((artist) => artist.name).filter(Boolean).join(", ") || undefined,
+    album: track.albums[0]?.name,
+    timestamp: statsFmTime(stream.playedAt),
+    durationSeconds:
+      track.durationMs === undefined ? undefined : Math.floor(track.durationMs / 1000),
+    totalCount,
+    statsfm: {
+      track: track.id,
+      artist: track.artists[0]?.id,
+      album: track.albums[0]?.id,
+    },
+  };
+}
+
+const statsFmStats = z.object({ count: count.optional() });
+
+const rankedCount = z
+  .union([count, z.null()])
+  .transform((value) => (value === null ? undefined : value));
+
+const statsFmRankedTrack = z
+  .object({
+    position: count,
+    streams: rankedCount,
+    playedMs: count.optional(),
+    track: statsFmTrack,
+  })
+  .transform((row) => ({
+    title: row.track.name,
+    artist: row.track.artists.map((artist) => artist.name).filter(Boolean).join(", ") || undefined,
+    album: row.track.albums[0]?.name,
+    count: row.streams,
+    durationSeconds:
+      row.track.durationMs === undefined
+        ? undefined
+        : Math.floor(row.track.durationMs / 1000),
+    statsfm: {
+      track: row.track.id,
+      artist: row.track.artists[0]?.id,
+      album: row.track.albums[0]?.id,
+    },
+  }));
+
+const statsFmRankedArtist = z
+  .object({
+    position: count,
+    streams: rankedCount,
+    playedMs: count.optional(),
+    artist: z.object({ id: z.string(), name: text }),
+  })
+  .transform((row) => ({
+    title: row.artist.name,
+    count: row.streams,
+    statsfm: { artist: row.artist.id },
+  }));
+
+const statsFmRankedAlbum = z
+  .object({
+    position: count,
+    streams: rankedCount,
+    playedMs: count.optional(),
+    album: z.object({ id: z.string(), name: text }),
+  })
+  .transform((row) => ({
+    title: row.album.name,
+    count: row.streams,
+    statsfm: { album: row.album.id },
+  }));
+
+const statsFmRankings: Record<Ranking, z.ZodType<MusicItem>> = {
+  artists: statsFmRankedArtist,
+  albums: statsFmRankedAlbum,
+  tracks: statsFmRankedTrack,
+};
+
+async function statsFm(
+  get: ProviderGet,
+  connection: Connection,
+  operation: MusicOperation,
+): Promise<MusicResult> {
+  const account = connection.account;
+  if (!account) throw new MusicError(400, "Enter a stats.fm username");
+  const user = encodeURIComponent(account);
+  const basePath = `/users/${user}`;
+
+  if (operation.operation === "validate") {
+    const data = await get(`${basePath}/streams/recent`, { limit: "1" });
+    const streams = read(
+      z.object({ items: z.array(statsFmStream) }),
+      data,
+    ).items;
+    return { items: streams.map((stream) => statsFmTrackItem(stream)) };
+  }
+
+  const stats = await optionalMetadata(
+    get(`${basePath}/streams/stats`, { range: "lifetime" }),
+    statsFmStats,
+  );
+  const totalCount = stats?.count;
+
+  if (operation.operation === "now") {
+    const data = await get(`${basePath}/streams/current`, undefined, true);
+    if (data === null) return { items: [] };
+    const stream = read(statsFmStream, data);
+    if (!stream.track) return { items: [] };
+    return { items: [statsFmTrackItem(stream, totalCount)] };
+  }
+
+  if (operation.operation === "top") {
+    const data = await get(`${basePath}/top/${operation.ranking}`, {
+      range: "lifetime",
+      limit: String(TOP),
+      orderBy: "streams",
+    });
+    const rows = read(
+      z.object({ items: z.array(statsFmRankings[operation.ranking]) }),
+      data,
+    ).items;
+    return { items: rows.slice(0, TOP) };
+  }
+
+  const limit = operation.operation === "recent" ? RECENT : 1;
+  const data = await get(`${basePath}/streams/recent`, { limit: String(limit) });
+  const streams = read(
+    z.object({ items: z.array(statsFmStream) }),
+    data,
+  ).items;
+  return {
+    items: streams.map((stream) => statsFmTrackItem(stream, totalCount)).slice(
+      0,
+      limit,
+    ),
+  };
+}
+
+async function statsFmDetails(
+  item: MusicItem,
+  fields: Set<MusicExtra>,
+  get: ProviderGet,
+  connection: Connection,
+): Promise<MusicItem> {
+  const statsfm = item.statsfm;
+  const user = encodeURIComponent(connection.account);
+  const basePath = `/users/${user}`;
+  const [listener, artist, album, track] = await Promise.all([
+    fields.has("listener.plays")
+      ? optionalMetadata(
+          get(`${basePath}/streams/stats`, { range: "lifetime" }),
+          statsFmStats,
+        )
+      : undefined,
+    fields.has("artist.plays") && statsfm?.artist
+      ? optionalMetadata(
+          get(`${basePath}/streams/artists/${statsfm.artist}/stats`),
+          statsFmStats,
+        )
+      : undefined,
+    fields.has("album.plays") && statsfm?.album
+      ? optionalMetadata(
+          get(`${basePath}/streams/albums/${statsfm.album}/stats`),
+          statsFmStats,
+        )
+      : undefined,
+    fields.has("track.plays") && statsfm?.track
+      ? optionalMetadata(
+          get(`${basePath}/streams/tracks/${statsfm.track}/stats`),
+          statsFmStats,
+        )
+      : undefined,
+  ]);
+  return {
+    ...item,
+    totalCount: listener?.count ?? item.totalCount,
+    artistCount: artist?.count ?? item.artistCount,
+    albumCount: album?.count ?? item.albumCount,
+    count: track?.count ?? item.count,
   };
 }
 

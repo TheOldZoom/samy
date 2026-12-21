@@ -16,6 +16,7 @@
 | **Self-hosted Libre.fm (GNU FM)** | The server’s HTTPS URL and your username. Enter an API key if the instance requires one.                                                                                                                                                         |
 | **Koito**                         | The instance’s HTTPS URL and an API token if its login gate is enabled.                                                                                                                                                                          |
 | **Maloja**                        | The instance’s HTTPS URL and an API token if required. `/fm` shows the last completed listen.                                                                                                                                                    |
+| **stats.fm**                      | Your stats.fm username. Leave the API key blank. Public profiles are read without authentication.                                                                                                                                              |
 
 For a self-hosted provider, enter a public HTTPS hostname reachable from the Cloudflare Worker on port 443. Samy accepts the GNU FM base URL with or without `/2.0/`.
 

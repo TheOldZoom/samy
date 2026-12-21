@@ -287,7 +287,7 @@ export const scrobbleCommand = new Command({
               "account",
               "Username",
               100,
-              ["lastfm", "librefm", "custom-librefm"].includes(selected),
+              ["lastfm", "librefm", "custom-librefm", "statsfm"].includes(selected),
             ),
           );
         components.push(

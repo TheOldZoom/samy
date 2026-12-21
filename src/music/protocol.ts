@@ -8,6 +8,7 @@ export const providers = {
   "custom-listenbrainz": "Self-hosted ListenBrainz",
   koito: "Koito",
   maloja: "Maloja",
+  statsfm: "stats.fm",
 } as const;
 
 export const providerSchema = z.enum([
@@ -18,6 +19,7 @@ export const providerSchema = z.enum([
   "custom-listenbrainz",
   "koito",
   "maloja",
+  "statsfm",
 ]);
 export const rankingSchema = z.enum(["artists", "albums", "tracks"]);
 export type Provider = z.infer<typeof providerSchema>;
@@ -27,6 +29,7 @@ const officialBases: Partial<Record<Provider, string>> = {
   lastfm: "https://ws.audioscrobbler.com",
   librefm: "https://libre.fm",
   listenbrainz: "https://api.listenbrainz.org",
+  statsfm: "https://api.stats.fm/api/v1",
 };
 
 export function isSelfHosted(provider: Provider) {
@@ -191,6 +194,13 @@ export const musicItem = detailsTrack.extend({
     .optional(),
   recordingMbid: z.uuid().optional(),
   durationSeconds: z.number().int().nonnegative().optional(),
+  statsfm: z
+    .object({
+      track: z.string().optional(),
+      artist: z.string().optional(),
+      album: z.string().optional(),
+    })
+    .optional(),
 });
 export type MusicItem = z.infer<typeof musicItem>;
 
