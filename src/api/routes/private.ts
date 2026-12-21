@@ -25,6 +25,7 @@ import {
   websiteProfileSession,
 } from "../services/website-profile";
 import { guildRoute } from "./private/guilds";
+import { musicRoute } from "./private/music";
 import { messagePreviewRoute } from "./private/message-preview";
 import {
   completeVerification,
@@ -163,6 +164,16 @@ export function createPrivateRoutes(client: Client) {
       await userSettings(
         c.req.header("x-samy-user-id") ?? "",
         c.req.method,
+        c.var.body,
+      ),
+    ),
+  );
+  app.all("/users/music/:resource?", async (c) =>
+    privateJson(
+      await musicRoute(
+        c.req.header("x-samy-user-id") ?? "",
+        c.req.method,
+        c.req.param("resource") ?? "",
         c.var.body,
       ),
     ),

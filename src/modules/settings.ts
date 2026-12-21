@@ -147,6 +147,7 @@ export async function commandAccess(
   if (!target.guildId || essentialCommands.has(id)) return { error: null };
   const category = commandCategory(categoryName);
   const moduleId = owner ?? moduleForCommand(id, category);
+  if (moduleId && modules[moduleId].userScoped) return { error: null };
   const keys = [commandKey(id), categoryKey(category)];
   if (moduleId)
     keys.push(...[moduleId, ...moduleDependencies(moduleId)].map(moduleKey));

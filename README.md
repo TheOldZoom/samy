@@ -62,6 +62,8 @@ Use `/` in Discord to browse Samy's commands.
 
 Use `/config` in a server to open its dashboard. The command requires Manage Server.
 
+Use `/fm` to share what you’re playing or last listened to. Use `/scrobble` for recent listens, top lists, and connection setup. The [music setup guide](docs/music.md) covers connecting a provider, customizing your messages, and deploying the relay for self-hosted providers.
+
 For the full command list, visit the [Samy command documentation](https://samy.zoomhub.xyz/commands).
 
 Administrators can grant Samy moderation access in **Dashboard → Moderation → Moderator Roles**. Save the roles, then select **Sync Discord commands** to update visibility in Discord.

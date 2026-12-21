@@ -22,6 +22,18 @@ model User {
   websiteProfile     WebsiteProfile?
 }
 
+model MusicProfile {
+  userId             String  @id
+  provider           String?
+  base               String?
+  account            String?
+  credential         String?
+  share              Boolean @default(false)
+  template           String?
+  playingTemplate    String?
+  lastPlayedTemplate String?
+}
+
 model WebsiteProfile {
   userId           String   @id
   signedInAt       DateTime @default(now())

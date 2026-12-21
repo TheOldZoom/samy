@@ -53,7 +53,10 @@ import { updateReportSettings } from "@/reports/settings";
 
 function commandEntries(client: Client) {
   return [
-    ...discoverCommands(client).map((command) => ({
+    ...discoverCommands(client).filter((command) => {
+      const owner = command.moduleId ?? moduleForCommand(command.name, command.category);
+      return !owner || !modules[owner].userScoped;
+    }).map((command) => ({
       id: command.name,
       name: `/${command.name}`,
       description: command.data.description,
@@ -103,7 +106,7 @@ async function featureData(client: Client, guild: Guild, isAdmin: boolean) {
   };
   return {
     isAdmin,
-    modules: moduleIds.map((id) => ({
+    modules: moduleIds.filter((id) => !modules[id].userScoped).map((id) => ({
       id,
       name: modules[id].name,
       description: modules[id].description,
@@ -424,6 +427,7 @@ export async function guildFeatures(
   let mentionLinksEnabled: boolean | undefined;
   if (body.target === "module" && Object.hasOwn(modules, id)) {
     const moduleId = id as ModuleId;
+    if (modules[moduleId].userScoped) return fail(404, "Server module not found");
     if (moduleId === "automod")
       return fail(400, "Use the AutoMod settings page");
     if (modules[moduleId].adminOnly && !isAdmin)

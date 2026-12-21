@@ -20,6 +20,7 @@ import {
 import prisma from "@/libs/Prisma";
 import { Container, Text, v2 } from "@/utils/ui/components";
 import { isConfessionInteraction } from "@/confessions/privacy";
+import { isMusicLinkInteraction } from "@/music/privacy";
 import { isReportInteraction } from "@/reports/privacy";
 import { parseComponentId } from "./ComponentId";
 import { LogInteraction, UpdateInteractionUser } from "./Handler";
@@ -38,7 +39,7 @@ export async function routeInteraction(
   }
 
   const privateInteraction =
-    isConfessionInteraction(interaction) || isReportInteraction(interaction);
+    isConfessionInteraction(interaction) || isReportInteraction(interaction) || isMusicLinkInteraction(interaction);
   if (!privateInteraction)
     client.logger.debug(
       {
@@ -116,7 +117,7 @@ async function replyInteractionError(
   } catch (error) {
     client.logger.warn(
       {
-        ...(isConfessionInteraction(interaction) || isReportInteraction(interaction)
+        ...(isConfessionInteraction(interaction) || isReportInteraction(interaction) || isMusicLinkInteraction(interaction)
           ? {}
           : { err: error }),
         interactionId: interaction.id,
@@ -205,7 +206,7 @@ async function handleCommand(
   LogInteraction(client, interaction, key);
 
   const privateInteraction =
-    isConfessionInteraction(interaction) || isReportInteraction(interaction);
+    isConfessionInteraction(interaction) || isReportInteraction(interaction) || isMusicLinkInteraction(interaction);
   const userId = interaction.user.id;
   const actor = privateInteraction ? {} : { userId };
 
@@ -611,7 +612,7 @@ async function handleComponent(
   } catch (error) {
     client.logger.error(
       {
-        ...(isConfessionInteraction(interaction) || isReportInteraction(interaction)
+        ...(isConfessionInteraction(interaction) || isReportInteraction(interaction) || isMusicLinkInteraction(interaction)
           ? {}
           : { err: error }),
         interactionId: interaction.id,
@@ -672,7 +673,7 @@ async function handleModal(
   } catch (error) {
     client.logger.error(
       {
-        ...(isConfessionInteraction(interaction) || isReportInteraction(interaction)
+        ...(isConfessionInteraction(interaction) || isReportInteraction(interaction) || isMusicLinkInteraction(interaction)
           ? {}
           : { err: error }),
         interactionId: interaction.id,

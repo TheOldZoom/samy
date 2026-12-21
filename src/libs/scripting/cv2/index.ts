@@ -1,5 +1,8 @@
 import { ScriptError, isScriptError } from "../common/ScriptError";
-import type { Cv2Script } from "./types/ComponentDefinition";
+import type {
+  Cv2Script,
+  Cv2ValidationOptions,
+} from "./types/ComponentDefinition";
 import { parseCv2Script } from "./parser/Cv2Parser";
 import { validateCv2Script } from "./validator/Cv2Validator";
 import { prependCv2Text } from "./prependText";
@@ -26,14 +29,14 @@ export type Cv2CompileResult =
 
 export function compileCv2Script(
   source: string,
-  options?: Cv2RenderOptions,
+  options?: Cv2RenderOptions & Cv2ValidationOptions,
 ): Cv2CompileResult {
   try {
     const script = parseCv2Script(source);
     if (options?.prependText) {
       prependCv2Text(script, options.prependText);
     }
-    validateCv2Script(script);
+    validateCv2Script(script, options);
     const result = renderCv2Script(script, options);
     return { success: true, result, script };
   } catch (error) {

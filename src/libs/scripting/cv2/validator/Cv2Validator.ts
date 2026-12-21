@@ -1,15 +1,19 @@
 import { ScriptError } from "../../common/ScriptError";
 import { CV2_LIMITS } from "../../common/limits";
 import type { Cv2Node, Cv2Script } from "../types/ComponentDefinition";
-import type { Cv2ValidationContext } from "../types/ComponentDefinition";
+import type {
+  Cv2ValidationContext,
+  Cv2ValidationOptions,
+} from "../types/ComponentDefinition";
 import { getCv2Component } from "../registry";
 import type { ContainerNode } from "../ast/nodes/ContainerNode";
 import type { SectionNode } from "../ast/nodes/SectionNode";
 
 export class Cv2Validator {
-  validate(script: Cv2Script): void {
+  validate(script: Cv2Script, options: Cv2ValidationOptions = {}): void {
     const errors: ScriptError[] = [];
     const context: Cv2ValidationContext = {
+      thumbnailUrlVariable: options.thumbnailUrlVariable,
       errors,
       addError(error) {
         errors.push(error);
@@ -139,6 +143,9 @@ export class Cv2Validator {
   }
 }
 
-export function validateCv2Script(script: Cv2Script): void {
-  new Cv2Validator().validate(script);
+export function validateCv2Script(
+  script: Cv2Script,
+  options?: Cv2ValidationOptions,
+): void {
+  new Cv2Validator().validate(script, options);
 }

@@ -9,6 +9,7 @@ import {
 
 import { isScriptError } from "./common/ScriptError";
 import { compileCv2Script } from "./cv2";
+import type { Cv2ValidationOptions } from "./cv2/types/ComponentDefinition";
 import { detectScriptKind, mergeMessageContent } from "./detectScriptKind";
 import { MESSAGE_CONTENT_LIMIT } from "./embed/ast/nodes/ContentNode";
 import { compileEmbedScript, compileMultiEmbedScripts } from "./embed";
@@ -76,12 +77,21 @@ function calculateLimits(
             textContent += tc.content?.length ?? 0;
           }
         } else if (c.type === ComponentType.Container) {
-          const container = c as { components?: Array<{ type: number; content?: string; components?: Array<{ content?: string }> }> };
+          const container = c as {
+            components?: Array<{
+              type: number;
+              content?: string;
+              components?: Array<{ content?: string }>;
+            }>;
+          };
           for (const child of container.components ?? []) {
             if (child.type === ComponentType.TextDisplay) {
-              textContent += (child as { content?: string }).content?.length ?? 0;
+              textContent +=
+                (child as { content?: string }).content?.length ?? 0;
             } else if (child.type === ComponentType.Section) {
-              for (const tc of (child as { components?: Array<{ content?: string }> }).components ?? []) {
+              for (const tc of (
+                child as { components?: Array<{ content?: string }> }
+              ).components ?? []) {
                 textContent += tc.content?.length ?? 0;
               }
             }
@@ -105,12 +115,23 @@ function calculateLimits(
             imageCount += 1;
           }
         } else if (c.type === ComponentType.Container) {
-          const container = c as { components?: Array<{ type: number; accessory?: { type?: number }; items?: Array<{ media?: { url?: string } }> }> };
+          const container = c as {
+            components?: Array<{
+              type: number;
+              accessory?: { type?: number };
+              items?: Array<{ media?: { url?: string } }>;
+            }>;
+          };
           for (const child of container.components ?? []) {
             if (child.type === ComponentType.MediaGallery) {
-              imageCount += (child as { items?: Array<{ media?: { url?: string } }> }).items?.length ?? 0;
+              imageCount +=
+                (child as { items?: Array<{ media?: { url?: string } }> }).items
+                  ?.length ?? 0;
             } else if (child.type === ComponentType.Section) {
-              if ((child as { accessory?: { type?: number } }).accessory?.type === ComponentType.Thumbnail) {
+              if (
+                (child as { accessory?: { type?: number } }).accessory?.type ===
+                ComponentType.Thumbnail
+              ) {
                 imageCount += 1;
               }
             }
@@ -119,7 +140,9 @@ function calculateLimits(
       }
     }
     imagesCurrent = imageCount;
-    imagesMax = CV2_LIMITS.galleryItems + CV2_LIMITS.sectionTextDisplays * CV2_LIMITS.topLevelComponents; // approximate
+    imagesMax =
+      CV2_LIMITS.galleryItems +
+      CV2_LIMITS.sectionTextDisplays * CV2_LIMITS.topLevelComponents; // approximate
   } else if (kind === "embed" || kind === "multi-embed") {
     // Embeds: action rows (button rows) = components
     componentsCurrent = body.components?.length ?? 0;
@@ -170,7 +193,10 @@ function contentTooLong(content: string | undefined): string | null {
   return null;
 }
 
-export function buildScriptMessage(script: string): BuildScriptMessageResult {
+export function buildScriptMessage(
+  script: string,
+  options?: Cv2ValidationOptions,
+): BuildScriptMessageResult {
   let detected;
 
   try {
@@ -195,7 +221,11 @@ export function buildScriptMessage(script: string): BuildScriptMessageResult {
         kind: "text",
         body: { content: detected.source },
         deleteMs: detected.deleteMs,
-        limits: calculateLimits("text", { content: detected.source }, detected.source),
+        limits: calculateLimits(
+          "text",
+          { content: detected.source },
+          detected.source,
+        ),
       },
     };
   }
@@ -205,6 +235,7 @@ export function buildScriptMessage(script: string): BuildScriptMessageResult {
 
     const compiled = compileCv2Script(detected.source, {
       prependText: detected.content,
+      thumbnailUrlVariable: options?.thumbnailUrlVariable,
     });
 
     if (!compiled.success) {
@@ -220,7 +251,11 @@ export function buildScriptMessage(script: string): BuildScriptMessageResult {
           components: compiled.result.components,
         },
         deleteMs: compiled.result.deleteMs ?? detected.deleteMs,
-        limits: calculateLimits("cv2", { components: compiled.result.components }, detected.content),
+        limits: calculateLimits(
+          "cv2",
+          { components: compiled.result.components },
+          detected.content,
+        ),
       },
     };
   }
@@ -267,11 +302,15 @@ export function buildScriptMessage(script: string): BuildScriptMessageResult {
           ...(components.length > 0 ? { components } : {}),
         },
         deleteMs: compiled.result.deleteMs ?? detected.deleteMs,
-        limits: calculateLimits("multi-embed", {
-          content,
-          embeds,
-          components: components.length > 0 ? components : undefined,
-        }, detected.content),
+        limits: calculateLimits(
+          "multi-embed",
+          {
+            content,
+            embeds,
+            components: components.length > 0 ? components : undefined,
+          },
+          detected.content,
+        ),
       },
     };
   }
@@ -302,11 +341,18 @@ export function buildScriptMessage(script: string): BuildScriptMessageResult {
           : {}),
       },
       deleteMs: compiled.result.deleteMs ?? detected.deleteMs,
-      limits: calculateLimits("embed", {
-        content,
-        embeds: [compiled.result.embed],
-        components: compiled.result.components.length > 0 ? compiled.result.components : undefined,
-      }, detected.content),
+      limits: calculateLimits(
+        "embed",
+        {
+          content,
+          embeds: [compiled.result.embed],
+          components:
+            compiled.result.components.length > 0
+              ? compiled.result.components
+              : undefined,
+        },
+        detected.content,
+      ),
     },
   };
 }

@@ -16,6 +16,7 @@ import { boostThanks, createStickyService, welcomeDm } from "./messages";
 import { registerAutoMod } from "./automod";
 import { ModuleRegistry } from "./runtime";
 import { expireConfessions } from "@/confessions/store";
+import { fmCommand, scrobbleCommand } from "@/music/discord";
 import { expireReports } from "@/reports/store";
 
 function scheduledService(
@@ -51,6 +52,10 @@ function scheduledService(
 export function createModuleRegistry(client: Client) {
   const registry = new ModuleRegistry(client);
   registerAutoMod(registry, client);
+  registry.register("music", ({ registerCommand }) => {
+    registerCommand(fmCommand);
+    registerCommand(scrobbleCommand);
+  });
   registry.register("moderation", ({ registerEvent, onCleanup }) => {
     registerEvent(jailChannelCreate);
     registerEvent(jailMemberAdd);

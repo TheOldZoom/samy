@@ -47,7 +47,7 @@ export const thumbnailComponent: Cv2ComponentDefinition<ThumbnailNode> = {
         ),
       );
     }
-    if (!isHttpUrl(raw)) {
+    if (raw !== context.thumbnailUrlVariable && !isHttpUrl(raw)) {
       context.addError(
         new ScriptError(
           "INVALID_VALUE",

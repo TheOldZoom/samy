@@ -29,6 +29,7 @@ export interface ModuleDefinition {
   dependencies?: readonly ModuleId[];
   related?: readonly (ModuleId | "anti-raid")[];
   adminOnly?: boolean;
+  userScoped?: boolean;
 }
 
 export type ModuleId =
@@ -50,9 +51,19 @@ export type ModuleId =
   | "analytics"
   | "showcase"
   | "confessions"
-  | "reports";
+  | "reports"
+  | "music";
 
 export const modules: Record<ModuleId, ModuleDefinition> = {
+  music: {
+    name: "Music",
+    description: "Share your playback and view your listening history.",
+    icon: "music",
+    defaultEnabled: true,
+    userScoped: true,
+    commands: ["fm", "scrobble"],
+    components: ["music"],
+  },
   automod: {
     name: "AutoMod",
     description:

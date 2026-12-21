@@ -37,7 +37,11 @@ export type Cv2Child =
   | ActionRowComponent
   | Container;
 
-export interface Cv2ValidationContext {
+export interface Cv2ValidationOptions {
+  thumbnailUrlVariable?: string;
+}
+
+export interface Cv2ValidationContext extends Cv2ValidationOptions {
   errors: ScriptError[];
   addError(error: ScriptError): void;
 }
